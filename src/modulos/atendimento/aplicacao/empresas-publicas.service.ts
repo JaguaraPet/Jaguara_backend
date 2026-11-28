@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
+import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import {
   coordenadasValidas,
@@ -40,6 +41,8 @@ export interface EmpresaPublica {
   totalAvaliacoes: number;
   /** Menor preço entre os serviços ativos, em reais. */
   precoAPartirDe?: number;
+  /** Logo da empresa (URL de leitura que vale 6 horas). */
+  logoUrl?: string;
 }
 
 export interface FiltroEmpresas {
@@ -66,6 +69,7 @@ export class EmpresasPublicasService {
     private readonly prisma: PrismaService,
     private readonly avaliacoes: AvaliacoesService,
     private readonly geocodificador: Geocodificador,
+    private readonly armazenamento?: Armazenamento,
   ) {}
 
   async buscar(filtro: FiltroEmpresas, usuarioId?: string) {
@@ -242,7 +246,13 @@ export class EmpresasPublicasService {
     });
     if (!empresa) throw Erros.naoEncontrado('Empresa não encontrada');
     const [comNota] = await this.comNotas([this.publica(empresa)]);
-    return comNota;
+    return {
+      ...comNota,
+      logoUrl:
+        empresa.logoUrl && this.armazenamento
+          ? this.armazenamento.urlLeitura(empresa.logoUrl, new Date(), 6 * 3600)
+          : undefined,
+    };
   }
 
   private publica(e: {
