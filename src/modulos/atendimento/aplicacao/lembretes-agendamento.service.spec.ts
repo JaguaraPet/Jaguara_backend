@@ -52,7 +52,7 @@ describe('LembretesAgendamentoService', () => {
     expect(
       lista.map((n) => `${n.destinatarioId}:${n.antecedenciaMinutos}`),
     ).toEqual(['t1:1440', 't1:120', 't2:1440', 't2:120']);
-    expect(lista[0].titulo).toBe('Amanhã: Vacina V10 do Bento');
+    expect(lista[0].titulo).toBe('Amanhã: Vacina V10 de Bento');
     expect(lista[0].mensagem).toContain('Às 10:30 na Clínica Vida Animal');
     expect(lista[0].tipoEvento).toBe('VACINA');
   });

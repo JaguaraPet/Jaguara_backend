@@ -17,6 +17,8 @@ export interface PetVinculado {
   sexo: string;
   idade?: number;
   status: string;
+  /** Nome do cliente na empresa ou, sem cadastro, do tutor responsável no app. */
+  tutorNome?: string;
   motivos: MotivoVinculo[];
   secoes: SecaoPerfil[];
 }
@@ -154,7 +156,13 @@ export class PetsVinculadosService {
       },
       clientePet: {
         where: { cliente: { empresaId, ativo: true } },
-        select: { cliente: { select: { tutorId: true } } },
+        select: { cliente: { select: { tutorId: true, nome: true } } },
+      },
+      responsavelPet: {
+        where: { ativo: true },
+        select: { tutor: { select: { nome: true } } },
+        orderBy: { dataVinculo: 'asc' as const },
+        take: 1,
       },
     };
   }
@@ -170,7 +178,8 @@ export class PetsVinculadosService {
     raca: { nome: string; especie: { nome: string } };
     compartilhamentoPet: { escopos: string[] }[];
     agendamento: { id: string }[];
-    clientePet: { cliente: { tutorId: string | null } }[];
+    clientePet: { cliente: { tutorId: string | null; nome?: string } }[];
+    responsavelPet?: { tutor: { nome: string } }[];
   }): PetVinculado {
     const escopos = p.compartilhamentoPet.flatMap((c) => c.escopos);
     return {
@@ -185,6 +194,8 @@ export class PetsVinculadosService {
       sexo: p.sexo,
       idade: idadeEmAnos(p.dataNascimento, new Date()),
       status: p.status,
+      tutorNome:
+        p.clientePet[0]?.cliente.nome ?? p.responsavelPet?.[0]?.tutor.nome,
       motivos: motivosDoVinculo({
         compartilhado: p.compartilhamentoPet.length > 0,
         agendado: p.agendamento.length > 0,

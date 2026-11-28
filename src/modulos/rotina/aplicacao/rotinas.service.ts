@@ -222,7 +222,7 @@ export class RotinasService {
         horarios.flatMap((horario) =>
           destinatarios.map((destinatarioId) => ({
             destinatarioId,
-            titulo: `${r.titulo} do ${r.pet.nome}`,
+            titulo: `${r.titulo} de ${r.pet.nome}`,
             mensagem: 'Marque como feito no app para a família saber.',
             dataReferencia: instanteBrasilia(data, horario),
             tipoEvento: 'COMPROMISSO' as const,
