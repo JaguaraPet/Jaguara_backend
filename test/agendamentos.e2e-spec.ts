@@ -231,6 +231,29 @@ describe('UC-39 e UC-24 · Agendamento pela empresa e agenda (API)', () => {
     expect(pendentes).toBe(0);
   });
 
+  it('CT-24-03: deve avisar o tutor quando a empresa remarca e quando cancela com motivo', async () => {
+    const criado = await autorizado(http().post('/v1/agendamentos'))
+      .send({ servicoId, petId: mia, dataHoraInicio: mais(amanha9h, 360) })
+      .expect(201);
+    const id = (criado.body as Agendamento).id;
+    const antes = emails.filter((t) => t === 'AGENDAMENTO_ALTERADO').length;
+    await autorizado(http().patch(`/v1/agendamentos/${id}`))
+      .send({
+        dataHoraInicio: mais(amanha9h, 420),
+        dataHoraFim: mais(amanha9h, 480),
+      })
+      .expect(200);
+    await autorizado(http().post(`/v1/agendamentos/${id}/cancelamento`))
+      .send({ motivo: 'Profissional doente' })
+      .expect(204);
+    expect(emails.filter((t) => t === 'AGENDAMENTO_ALTERADO').length).toBe(
+      antes + 2,
+    );
+    await autorizado(http().post(`/v1/agendamentos/${id}/cancelamento`))
+      .send({})
+      .expect(409);
+  });
+
   it('deve negar agendamento para pet sem vínculo com a empresa', async () => {
     const raca = await prisma.raca.findFirstOrThrow();
     const estranho = await prisma.pet.create({

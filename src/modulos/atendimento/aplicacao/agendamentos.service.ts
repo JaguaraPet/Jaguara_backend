@@ -167,13 +167,22 @@ export class AgendamentosService {
       }),
     );
     await this.lembretes.reprogramar(agendamentoId);
+    if (alterado.dataHoraInicio.getTime() !== atual.dataHoraInicio.getTime()) {
+      await this.avisarAlteracao(agendamentoId, atual.dataHoraInicio, {
+        novaDataHora: alterado.dataHoraInicio,
+      });
+    }
     return this.resposta(alterado);
   }
 
-  /** A empresa ou um responsável pelo pet cancela; o preço contratado fica registrado. */
+  /**
+   * A empresa ou um responsável pelo pet cancela; o preço contratado fica registrado. Quando é
+   * a empresa, o tutor recebe o aviso com o motivo (UC-24 FA6).
+   */
   async cancelar(
     usuario: UsuarioAutenticado,
     agendamentoId: string,
+    motivo?: string,
   ): Promise<void> {
     const atual = await this.buscar(agendamentoId);
     if (usuario.tipo === 'TUTOR') {
@@ -191,15 +200,46 @@ export class AgendamentosService {
         'Este agendamento não está mais ativo.',
       );
     }
-    await this.prisma.agendamento.update({
-      where: { id: agendamentoId },
-      data: { status: 'CANCELADO' },
+    const pelaEmpresa = usuario.tipo !== 'TUTOR';
+    const texto = motivo?.trim() || undefined;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.agendamento.update({
+        where: { id: agendamentoId },
+        data: { status: 'CANCELADO' },
+      });
+      // RN38: o pedido que originou o agendamento também fica cancelado, com o autor.
+      if (atual.solicitacaoId) {
+        const mudou = await tx.solicitacaoServico.updateMany({
+          where: { id: atual.solicitacaoId, status: 'ACEITA' },
+          data: { status: 'CANCELADA' },
+        });
+        if (mudou.count > 0) {
+          await tx.historicoSolicitacao.create({
+            data: {
+              solicitacaoId: atual.solicitacaoId,
+              dataHora: new Date(),
+              statusAnterior: 'ACEITA',
+              statusNovo: 'CANCELADA',
+              descricao:
+                (pelaEmpresa
+                  ? 'Cancelada pela empresa'
+                  : 'Cancelada pelo tutor') + (texto ? `: ${texto}` : '.'),
+              autorId: usuario.sub,
+            },
+          });
+        }
+      }
     });
     await this.lembretes.cancelar(agendamentoId);
+    if (pelaEmpresa) {
+      await this.avisarAlteracao(agendamentoId, atual.dataHoraInicio, {
+        motivo: texto,
+      });
+    }
     await this.webhooks.publicar('agendamento.cancelado', {
       agendamentoId,
       empresaId: atual.servico.empresaId,
-      canceladoPor: usuario.tipo === 'TUTOR' ? 'TUTOR' : 'EMPRESA',
+      canceladoPor: pelaEmpresa ? 'EMPRESA' : 'TUTOR',
     });
   }
 
@@ -544,6 +584,51 @@ export class AgendamentosService {
       }
       throw erro;
     }
+  }
+
+  /** Avisa o responsável principal que a empresa remarcou ou cancelou (UC-24 FA5 e FA6). */
+  private async avisarAlteracao(
+    agendamentoId: string,
+    inicioAnterior: Date,
+    mudanca: { novaDataHora?: Date; motivo?: string },
+  ) {
+    const a = await this.prisma.agendamento.findUnique({
+      where: { id: agendamentoId },
+      include: {
+        servico: {
+          select: {
+            nome: true,
+            empresa: { select: { nomeFantasia: true } },
+          },
+        },
+      },
+    });
+    if (!a) return;
+    const responsavel = await this.prisma.responsavelPet.findFirst({
+      where: { petId: a.petId, tipo: 'PRINCIPAL', ativo: true },
+      include: {
+        tutor: { include: { usuario: { select: { email: true } } } },
+        pet: true,
+      },
+    });
+    if (!responsavel) return;
+    const formatar = (d: Date) =>
+      d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    await this.fila.enviar(
+      'AGENDAMENTO_ALTERADO',
+      responsavel.tutor.usuario.email,
+      {
+        nome: responsavel.tutor.nome,
+        empresa: a.servico.empresa.nomeFantasia,
+        pet: responsavel.pet.nome,
+        servico: a.servico.nome,
+        dataHora: formatar(inicioAnterior),
+        ...(mudanca.novaDataHora
+          ? { novaDataHora: formatar(mudanca.novaDataHora) }
+          : {}),
+        ...(mudanca.motivo ? { motivo: mudanca.motivo } : {}),
+      },
+    );
   }
 
   private async avisarTutor(petId: string, servico: string, inicio: Date) {

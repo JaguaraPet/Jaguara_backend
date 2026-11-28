@@ -6,6 +6,7 @@ export type TipoEmail =
   | 'TERMO_CLIENTE'
   | 'COMPROVANTE_CONSENTIMENTO'
   | 'AGENDAMENTO_CRIADO'
+  | 'AGENDAMENTO_ALTERADO'
   | 'PAGAMENTO_CONFIRMADO'
   | 'COMPARTILHAMENTO_PET'
   | 'NOTIFICACAO'
@@ -39,6 +40,16 @@ export interface DadosEmail {
     pet: string;
     servico: string;
     dataHora: string;
+  };
+  AGENDAMENTO_ALTERADO: {
+    nome: string;
+    empresa: string;
+    pet: string;
+    servico: string;
+    dataHora: string;
+    /** Novo horário quando remarcado; ausente quando cancelado. */
+    novaDataHora?: string;
+    motivo?: string;
   };
   PAGAMENTO_CONFIRMADO: {
     nome: string;
@@ -266,6 +277,36 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
           ],
           null,
           'Acompanhe e cancele pelo app do Jaguara.',
+        ),
+      };
+    }
+    case 'AGENDAMENTO_ALTERADO': {
+      const d = pedido.dados as DadosEmail['AGENDAMENTO_ALTERADO'];
+      const remarcado = !!d.novaDataHora;
+      const frase = remarcado
+        ? `${d.empresa} remarcou ${d.servico} para ${d.pet}: era em ${d.dataHora} e passou para ${d.novaDataHora}.`
+        : `${d.empresa} cancelou ${d.servico} para ${d.pet}, que estava marcado para ${d.dataHora}.`;
+      const motivo = d.motivo ? `Motivo: ${d.motivo}` : null;
+      const rodape = remarcado
+        ? 'Se o novo horário não servir, fale com a empresa ou cancele pelo app do Jaguara.'
+        : 'Você pode pedir um novo horário pelo app do Jaguara.';
+      return {
+        para: pedido.para,
+        assunto: remarcado
+          ? `Agendamento remarcado: ${d.servico} para ${d.pet}`
+          : `Agendamento cancelado: ${d.servico} para ${d.pet}`,
+        texto: [`Olá, ${d.nome}!`, frase, motivo, rodape]
+          .filter(Boolean)
+          .join(SEPARADOR),
+        html: layout(
+          remarcado ? 'Agendamento remarcado' : 'Agendamento cancelado',
+          [
+            `Olá, ${escaparHtml(d.nome)}!`,
+            escaparHtml(frase),
+            ...(motivo ? [escaparHtml(motivo)] : []),
+          ],
+          null,
+          rodape,
         ),
       };
     }

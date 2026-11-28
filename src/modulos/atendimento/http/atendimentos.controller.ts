@@ -10,6 +10,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
+  IsDateString,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -61,6 +62,11 @@ export class AtendimentoEntradaDto {
   @Type(() => ItemAtendimentoDto)
   @ArrayMinSize(1, { message: 'Inclua pelo menos um serviço' })
   itens: ItemAtendimentoDto[];
+
+  /** Quando o pet foi atendido de fato; sem ele, vale o horário agendado (ou agora, se antes). */
+  @IsOptional()
+  @IsDateString({}, { message: 'Informe a data e a hora do atendimento' })
+  atendidoEm?: string;
 }
 
 export class AlteracaoAtendimentoDto {

@@ -1,6 +1,7 @@
 import {
   alteracoes,
-  jaOcorreu,
+  horarioDoAtendimentoValido,
+  podeAtender,
   totalDosItens,
   valorDoItem,
 } from './atendimento';
@@ -24,9 +25,33 @@ describe('atendimento (UC-23, RN27, RN28)', () => {
 
   it('deve exigir que o horário do agendamento já tenha começado', () => {
     const agora = new Date('2026-11-21T15:00:00Z');
-    expect(jaOcorreu(new Date('2026-11-21T14:00:00Z'), agora)).toBe(true);
-    expect(jaOcorreu(agora, agora)).toBe(true);
-    expect(jaOcorreu(new Date('2026-11-21T16:00:00Z'), agora)).toBe(false);
+    expect(podeAtender(new Date('2026-11-21T14:00:00Z'), agora)).toBe(true);
+    expect(podeAtender(agora, agora)).toBe(true);
+    // Mais tarde no mesmo dia (Brasília): o pet chegou antes do horário.
+    expect(podeAtender(new Date('2026-11-21T20:00:00Z'), agora)).toBe(true);
+    // Dia seguinte: ainda não.
+    expect(podeAtender(new Date('2026-11-22T13:00:00Z'), agora)).toBe(false);
+    expect(
+      horarioDoAtendimentoValido(
+        new Date('2026-11-21T12:00:00Z'),
+        new Date('2026-11-21T14:00:00Z'),
+        agora,
+      ),
+    ).toBe(true);
+    expect(
+      horarioDoAtendimentoValido(
+        new Date('2026-11-21T23:00:00Z'),
+        new Date('2026-11-21T14:00:00Z'),
+        agora,
+      ),
+    ).toBe(false);
+    expect(
+      horarioDoAtendimentoValido(
+        new Date('2026-11-20T12:00:00Z'),
+        new Date('2026-11-21T14:00:00Z'),
+        agora,
+      ),
+    ).toBe(false);
   });
 
   it('deve listar só os campos alterados para a auditoria', () => {
