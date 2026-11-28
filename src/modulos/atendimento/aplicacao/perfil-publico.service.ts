@@ -42,6 +42,8 @@ const CAMPOS = {
   enderecoBairro: true,
   enderecoCidade: true,
   enderecoUf: true,
+  verificacao: true,
+  verificacaoMotivo: true,
 } as const;
 
 const vazioParaNulo = (v?: string | null) => {
@@ -135,7 +137,11 @@ export class PerfilPublicoService {
   /** Página pública /e/{slug}: sem login, com os serviços ativos e os preços. */
   async vitrine(slug: string) {
     const empresa = await this.prisma.empresaEnterprise.findFirst({
-      where: { slug: slug.toLowerCase(), usuario: { status: 'ATIVA' } },
+      where: {
+        slug: slug.toLowerCase(),
+        usuario: { status: 'ATIVA' },
+        verificacao: 'VERIFICADA',
+      },
       select: {
         ...CAMPOS,
         servico: {
