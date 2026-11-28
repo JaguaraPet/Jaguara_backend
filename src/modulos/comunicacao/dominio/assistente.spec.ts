@@ -42,6 +42,30 @@ describe('assistente virtual (UC-43, ARQ-03)', () => {
     ).toContain('nenhuma registrada');
   });
 
+  it('deve descrever cada pet na conversa sobre todos os pets', () => {
+    const texto = descreverPet(null, [
+      {
+        nome: 'Thor',
+        especie: 'Cachorro',
+        raca: 'SRD',
+        idade: '3 anos',
+        alergias: [],
+      },
+      {
+        nome: 'Mia',
+        especie: 'Gato',
+        raca: 'Siamês',
+        idade: null,
+        alergias: ['Frango'],
+      },
+    ]);
+    expect(texto).toContain('todos os pets da família (2)');
+    expect(texto).toContain('Pet 1: Thor, Cachorro');
+    expect(texto).toContain('Pet 2: Mia, Gato');
+    expect(texto).toContain('Frango');
+    expect(texto).not.toContain('não escolheu');
+  });
+
   it('deve incluir vacinas, remédios, rotinas e próximos agendamentos quando houver', () => {
     const texto = descreverPet({
       nome: 'Thor',

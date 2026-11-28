@@ -28,6 +28,7 @@ export class AssistenteAnthropic implements ProvedorAssistente {
   async responder(pedido: {
     historico: TurnoConversa[];
     pet: ContextoPet | null;
+    todos?: ContextoPet[];
   }): Promise<string> {
     let resposta: Anthropic.Beta.BetaMessage;
     try {
@@ -45,7 +46,7 @@ export class AssistenteAnthropic implements ProvedorAssistente {
             text: INSTRUCOES_SISTEMA,
             cache_control: { type: 'ephemeral' },
           },
-          { type: 'text', text: descreverPet(pedido.pet) },
+          { type: 'text', text: descreverPet(pedido.pet, pedido.todos) },
         ],
         // Cache automático do histórico, que cresce a cada mensagem.
         cache_control: { type: 'ephemeral' },

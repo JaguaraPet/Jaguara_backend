@@ -34,6 +34,8 @@ export interface ProvedorAssistente {
   responder(pedido: {
     historico: TurnoConversa[];
     pet: ContextoPet | null;
+    /** Conversa sobre todos os pets (sem um pet escolhido): o contexto de cada um. */
+    todos?: ContextoPet[];
   }): Promise<string>;
 }
 
@@ -85,11 +87,32 @@ export function idadeAproximada(
   return anos === 1 ? '1 ano' : `${anos} anos`;
 }
 
-/** Texto do contexto do pet que acompanha as instruções fixas. */
-export function descreverPet(pet: ContextoPet | null): string {
-  if (!pet) return 'O tutor não escolheu um pet para esta conversa.';
+const AVISO_DOS_DADOS =
+  'Use estes dados só para contextualizar a orientação. Eles foram registrados pela família e pelas clínicas no app; não são um prontuário completo.';
+
+/**
+ * Texto do contexto que acompanha as instruções fixas: o pet da conversa ou, na conversa sobre
+ * todos os pets, um bloco para cada um.
+ */
+export function descreverPet(
+  pet: ContextoPet | null,
+  todos: ContextoPet[] = [],
+): string {
+  if (pet)
+    return [...linhasDoPet(pet, 'Pet da conversa'), AVISO_DOS_DADOS].join('\n');
+  if (todos.length === 0)
+    return 'O tutor não escolheu um pet para esta conversa.';
+  const blocos = todos.map((p, i) => linhasDoPet(p, `Pet ${i + 1}`).join('\n'));
+  return [
+    `A conversa é sobre todos os pets da família (${todos.length}). Quando a resposta for de um pet só, diga de qual.`,
+    ...blocos,
+    AVISO_DOS_DADOS,
+  ].join('\n\n');
+}
+
+function linhasDoPet(pet: ContextoPet, rotulo: string): string[] {
   const linhas = [
-    `Pet da conversa: ${pet.nome}, ${pet.especie}, raça ${pet.raca}.`,
+    `${rotulo}: ${pet.nome}, ${pet.especie}, raça ${pet.raca}.`,
     `Idade: ${pet.idade ?? 'não informada'}.`,
     `Alergias e restrições: ${pet.alergias.length ? pet.alergias.join('; ') : 'nenhuma registrada'}.`,
   ];
@@ -139,10 +162,7 @@ export function descreverPet(pet: ContextoPet | null): string {
         .join('; ')}.`,
     );
   }
-  linhas.push(
-    'Use estes dados só para contextualizar a orientação. Eles foram registrados pela família e pelas clínicas no app; não são um prontuário completo.',
-  );
-  return linhas.join('\n');
+  return linhas;
 }
 
 /**

@@ -61,14 +61,19 @@ export class AssistenteService {
   async responder(conversa: {
     id: string;
     petId: string | null;
+    tutorId?: string;
   }): Promise<string> {
-    const [mensagens, pet] = await Promise.all([
+    const [mensagens, pet, todos] = await Promise.all([
       this.prisma.mensagem.findMany({
         where: { conversaId: conversa.id },
         orderBy: { dataHoraEnvio: 'desc' },
         take: 30,
       }),
       this.contextoPet(conversa.petId),
+      conversa.petId || !conversa.tutorId
+        ? Promise.resolve([])
+        : // Sem o contexto dos pets a Pantera ainda responde, só que de forma geral.
+          this.contextoDeTodos(conversa.tutorId).catch(() => []),
     ]);
     const historico = prepararHistorico(
       mensagens.reverse().map((m) => ({
@@ -78,13 +83,30 @@ export class AssistenteService {
     );
     if (historico.length === 0) return RESPOSTA_INDISPONIVEL;
     try {
-      return await this.provedor.responder({ historico, pet });
+      return await this.provedor.responder({ historico, pet, todos });
     } catch (erro) {
       if (!(erro instanceof AssistenteIndisponivel)) {
         this.log.error(`Falha no assistente: ${String(erro)}`);
       }
       return RESPOSTA_INDISPONIVEL;
     }
+  }
+
+  /** Conversa sobre todos os pets: o contexto de cada pet ativo do tutor (até 6). */
+  private async contextoDeTodos(tutorId: string): Promise<ContextoPet[]> {
+    const pets = await this.prisma.pet.findMany({
+      where: {
+        status: 'ATIVO',
+        responsavelPet: { some: { tutorId, ativo: true } },
+      },
+      orderBy: { nome: 'asc' },
+      take: 6,
+      select: { id: true },
+    });
+    const contextos = await Promise.all(
+      pets.map((p) => this.contextoPet(p.id)),
+    );
+    return contextos.filter((c): c is ContextoPet => c !== null);
   }
 
   /**
