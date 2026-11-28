@@ -42,6 +42,33 @@ describe('assistente virtual (UC-43, ARQ-03)', () => {
     ).toContain('nenhuma registrada');
   });
 
+  it('deve incluir vacinas, remédios, rotinas e próximos agendamentos quando houver', () => {
+    const texto = descreverPet({
+      nome: 'Thor',
+      especie: 'Cachorro',
+      raca: 'Labrador',
+      idade: '3 anos',
+      alergias: [],
+      sexo: 'macho',
+      castrado: true,
+      pesoKg: 29.5,
+      vacinas: [
+        { nome: 'V10', aplicadaEm: '10/03/2026', proximaDose: '10/03/2027' },
+      ],
+      medicamentos: [{ nome: 'Apoquel', dosagem: '16 mg', intervaloHoras: 12 }],
+      rotinas: ['Passeio (diaria)'],
+      agendamentos: [
+        { servico: 'Banho', quando: '28/11/2026', empresa: 'Patas' },
+      ],
+    });
+    expect(texto).toContain('macho, castrado, 29,5 kg');
+    expect(texto).toContain('V10 em 10/03/2026 (próxima dose 10/03/2027)');
+    expect(texto).toContain('Apoquel, 16 mg, a cada 12 h');
+    expect(texto).toContain('Passeio (diaria)');
+    expect(texto).toContain('Banho em 28/11/2026 (Patas)');
+    expect(texto).not.toMatch(/CPF|e-mail|telefone/);
+  });
+
   it('deve proibir diagnóstico e prescrição nas instruções fixas (R08)', () => {
     expect(INSTRUCOES_SISTEMA).toMatch(/não faça diagnóstico/i);
     expect(INSTRUCOES_SISTEMA).toMatch(/não prescreva/i);
