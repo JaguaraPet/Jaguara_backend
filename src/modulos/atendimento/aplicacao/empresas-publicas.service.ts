@@ -76,6 +76,8 @@ export class EmpresasPublicasService {
     };
     const where = {
       usuario: { status: 'ATIVA' as const },
+      // Cadastro seguro: empresa em verificação não aparece para o tutor.
+      verificacao: 'VERIFICADA' as const,
       // Clínicas de demonstração só aparecem para a tutora da própria demonstração.
       // (dentro de AND para não colidir com o OR da busca por texto)
       AND: [

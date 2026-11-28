@@ -9,6 +9,11 @@ import {
   normalizarCpf,
 } from '../../../compartilhado/cripto/cifragem';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
+import { ConsultaCnpj, ConsultaCnpjIndisponivel } from '../infra/consulta-cnpj';
+import {
+  problemaNoCnpj,
+  responsavelEhSocio,
+} from '../dominio/verificacao-empresa';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { ClientesService } from '../../atendimento/aplicacao/clientes.service';
 import { FilaEmailService } from '../../notificacao/aplicacao/fila-email.service';
@@ -47,6 +52,8 @@ export interface DadosEmpresa {
     | 'CASA_DE_CUIDADO';
   email: string;
   senha: string;
+  /** Nome de quem cadastra; se estiver no quadro de sócios do CNPJ, a verificação é automática. */
+  responsavelNome?: string;
   endereco: {
     cep: string;
     logradouro: string;
@@ -76,6 +83,7 @@ export class CadastroService {
     private readonly catalogo: CatalogoAcessoService,
     private readonly config: ConfigService<Ambiente, true>,
     private readonly clientes: ClientesService,
+    private readonly consultaCnpj?: ConsultaCnpj,
   ) {
     this.cifragem = new Cifragem(
       config.get('CHAVE_CRIPTOGRAFIA', { infer: true }),
@@ -230,6 +238,7 @@ export class CadastroService {
         'Este CNPJ já tem cadastro no Jaguara.',
       );
     }
+    const verificacao = await this.verificarCnpj(cnpj, dados.responsavelNome);
     const termos = await this.termosVigentes([
       'TERMOS_ENTERPRISE',
       'POLITICA_PRIVACIDADE',
@@ -257,6 +266,8 @@ export class CadastroService {
           enderecoBairro: e.bairro,
           enderecoCidade: e.cidade,
           enderecoUf: e.uf,
+          responsavelNome: dados.responsavelNome?.trim() || null,
+          ...verificacao,
         },
       });
       await this.catalogo.criarPerfisDaEmpresa(criado.id, tx);
@@ -278,6 +289,43 @@ export class CadastroService {
    * RN02: o link ativa a conta uma única vez, dentro de 24 horas. Funcionário convidado (UC-19)
    * ainda não tem senha e a cria neste passo.
    */
+  /**
+   * Cadastro seguro: o CNPJ precisa existir, estar ativo e ser do ramo pet. Quem é sócio fica
+   * verificado na hora; os outros ficam em verificação até o administrador analisar.
+   */
+  private async verificarCnpj(cnpj: string, responsavel?: string) {
+    if (!this.consultaCnpj) return { verificacao: 'VERIFICADA' as const };
+    let dados;
+    try {
+      dados = await this.consultaCnpj.consultar(cnpj);
+    } catch (erro) {
+      if (!(erro instanceof ConsultaCnpjIndisponivel)) throw erro;
+      return {
+        verificacao: 'EM_VERIFICACAO' as const,
+        verificacaoMotivo: 'A base da Receita não respondeu no cadastro.',
+      };
+    }
+    if (!dados) {
+      throw Erros.dadosInvalidos(
+        'cnpj',
+        'Não achamos este CNPJ na Receita Federal.',
+      );
+    }
+    const problema = problemaNoCnpj(dados);
+    if (problema) throw Erros.dadosInvalidos('cnpj', problema);
+    const socio = responsavelEhSocio(responsavel, dados.socios);
+    return {
+      cnae: dados.cnaePrincipal,
+      verificacao: socio
+        ? ('VERIFICADA' as const)
+        : ('EM_VERIFICACAO' as const),
+      verificadaEm: socio ? new Date() : null,
+      verificacaoMotivo: socio
+        ? 'Responsável no quadro de sócios do CNPJ.'
+        : 'Aguardando a análise do documento da empresa.',
+    };
+  }
+
   async confirmarEmail(token: string, senha?: string): Promise<void> {
     const registro = await this.prisma.tokenAcesso.findUnique({
       where: { token: this.hashToken(token) },

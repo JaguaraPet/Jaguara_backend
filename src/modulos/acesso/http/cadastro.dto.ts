@@ -118,6 +118,11 @@ export class CadastroEmpresaDto {
 
   @Equals(true, { message: ACEITE })
   aceiteTermos: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  responsavelNome?: string;
 }
 
 export class ConfirmacaoDto {

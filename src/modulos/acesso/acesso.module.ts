@@ -12,6 +12,9 @@ import { FuncionariosController } from './http/funcionarios.controller';
 import { LoginSocialService } from './aplicacao/login-social.service';
 import { LoginSocialController } from './http/login-social.controller';
 import { VerificadorIdentidade } from './infra/verificador-identidade';
+import { ConsultaCnpj, criarConsultaCnpj } from './infra/consulta-cnpj';
+import { CnpjPublicoController } from './http/cnpj-publico.controller';
+import { CnpjPublicoService } from './aplicacao/cnpj-publico.service';
 
 import { PerfisService } from './aplicacao/perfis.service';
 import { PerfisController } from './http/perfis.controller';
@@ -24,6 +27,7 @@ import { PerfisController } from './http/perfis.controller';
     FuncionariosController,
     PerfisController,
     LoginSocialController,
+    CnpjPublicoController,
   ],
   providers: [
     AutenticacaoService,
@@ -33,6 +37,8 @@ import { PerfisController } from './http/perfis.controller';
     FuncionariosService,
     PerfisService,
     LoginSocialService,
+    CnpjPublicoService,
+    { provide: ConsultaCnpj, useFactory: criarConsultaCnpj },
     // Fábrica: o verificador recebe o fetch no construtor (os testes trocam por um falso).
     {
       provide: VerificadorIdentidade,

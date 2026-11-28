@@ -101,6 +101,7 @@ describe('EmpresasPublicasService', () => {
       'AND',
       'servico',
       'usuario',
+      'verificacao',
     ]);
   });
 

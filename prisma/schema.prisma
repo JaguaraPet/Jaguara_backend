@@ -338,6 +338,21 @@ model ContaRecebimento {
   @@map("conta_recebimento")
 }
 
+/// "Este CNPJ já está cadastrado. É seu?": pedido de quem diz ser o dono, para o administrador analisar.
+model ContestacaoCnpj {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cnpj        String    @db.Char(14)
+  nome        String    @db.VarChar(255)
+  email       String    @db.VarChar(255)
+  telefone    String?   @db.VarChar(20)
+  mensagem    String    @db.VarChar(2000)
+  resolvidaEm DateTime? @map("resolvida_em") @db.Timestamptz(6)
+  criadoEm    DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+
+  @@index([cnpj], map: "ix_contestacao_cnpj")
+  @@map("contestacao_cnpj")
+}
+
 /// Rotina criada pelo tutor (passeio, banho, antipulgas...): gera os itens do dia e os lembretes.
 model Rotina {
   id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -450,6 +465,12 @@ model EmpresaEnterprise {
   enderecoBairro        String                  @map("endereco_bairro") @db.VarChar(120)
   enderecoCidade        String                  @map("endereco_cidade") @db.VarChar(120)
   enderecoUf            String                  @map("endereco_uf") @db.Char(2)
+  /// Cadastro seguro: só empresa verificada aparece na busca e recebe pedidos
+  verificacao           StatusVerificacao       @default(VERIFICADA)
+  verificacaoMotivo     String?                 @map("verificacao_motivo") @db.VarChar(500)
+  verificadaEm          DateTime?               @map("verificada_em") @db.Timestamptz(6)
+  responsavelNome       String?                 @map("responsavel_nome") @db.VarChar(255)
+  cnae                  String?                 @db.Char(7)
   /// Coordenadas do endereço (pelo CEP), para a busca por perto
   latitude              Decimal?                @db.Decimal(9, 6)
   longitude             Decimal?                @db.Decimal(9, 6)
@@ -1529,6 +1550,14 @@ enum StatusAssinaturaEmpresa {
   CANCELADA
 
   @@map("status_assinatura_empresa")
+}
+
+enum StatusVerificacao {
+  EM_VERIFICACAO
+  VERIFICADA
+  RECUSADA
+
+  @@map("status_verificacao")
 }
 
 enum TipoPlano {
