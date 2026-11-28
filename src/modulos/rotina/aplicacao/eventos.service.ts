@@ -20,6 +20,15 @@ export interface Evento {
   confirmado?: boolean;
 }
 
+export interface DadosEvento {
+  titulo: string;
+  descricao?: string;
+  tipo: TipoEvento;
+  dataHoraInicio: string;
+  dataHoraFim?: string;
+  local?: string;
+}
+
 /** Período padrão da consulta: de hoje a 30 dias. */
 const JANELA_PADRAO_MS = 30 * 86_400_000;
 
@@ -86,27 +95,10 @@ export class EventosService {
   async criar(
     usuario: UsuarioAutenticado,
     petId: string,
-    dados: {
-      titulo: string;
-      descricao?: string;
-      tipo: TipoEvento;
-      dataHoraInicio: string;
-      dataHoraFim?: string;
-      local?: string;
-    },
+    dados: DadosEvento,
   ): Promise<Evento> {
     await this.garantirResponsavel(usuario, petId);
-    const inicio = new Date(dados.dataHoraInicio);
-    const fim = fimDoEvento(
-      inicio,
-      dados.dataHoraFim ? new Date(dados.dataHoraFim) : null,
-    );
-    if (fim <= inicio) {
-      throw Erros.dadosInvalidos(
-        'dataHoraFim',
-        'O fim precisa ser depois do início.',
-      );
-    }
+    const { inicio, fim } = this.periodo(dados);
     await this.garantirSemConflito(petId, { inicio, fim });
 
     const criado = await this.prisma.eventoCalendario.create({
@@ -124,25 +116,47 @@ export class EventosService {
       include: { pet: { select: { nome: true } } },
     });
 
-    // Lembrete com a antecedência do usuário; o padrão é uma hora antes (RN37).
-    const destinatarios = await this.agenda.responsaveisDoPet(petId);
-    const hora = inicio.toLocaleTimeString('pt-BR', {
-      timeZone: 'America/Sao_Paulo',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    await this.agenda.agendar(
-      destinatarios.map((destinatarioId) => ({
-        destinatarioId,
-        titulo: `${criado.titulo} às ${hora}`,
-        mensagem: `Compromisso de ${criado.pet.nome}${criado.local ? ` em ${criado.local}` : ''}.`,
-        dataReferencia: inicio,
-        tipoEvento: criado.tipo,
-        origemTipo: 'EVENTO',
-        origemId: criado.id,
-      })),
-    );
+    await this.programarLembrete(criado);
     return this.resposta(criado);
+  }
+
+  /**
+   * UC-10: altera um evento manual. Confere o conflito de novo (RN14), sem contar o próprio
+   * evento, e troca o lembrete pelo do horário novo (RN37).
+   */
+  async alterar(
+    usuario: UsuarioAutenticado,
+    eventoId: string,
+    dados: DadosEvento,
+  ): Promise<Evento> {
+    const atual = await this.prisma.eventoCalendario.findUnique({
+      where: { id: eventoId },
+    });
+    if (!atual) throw Erros.naoEncontrado('Evento não encontrado');
+    await this.garantirResponsavel(usuario, atual.petId);
+    if (atual.origem !== 'MANUAL') {
+      throw Erros.conflito(
+        'EVENTO_EXTERNO',
+        'Este evento vem de um agendamento ou de outro calendário.',
+      );
+    }
+    const { inicio, fim } = this.periodo(dados);
+    await this.garantirSemConflito(atual.petId, { inicio, fim }, eventoId);
+    const alterado = await this.prisma.eventoCalendario.update({
+      where: { id: eventoId },
+      data: {
+        titulo: dados.titulo.trim(),
+        descricao: dados.descricao?.trim() || null,
+        tipo: dados.tipo,
+        dataHoraInicio: inicio,
+        dataHoraFim: dados.dataHoraFim ? fim : null,
+        local: dados.local?.trim() || null,
+      },
+      include: { pet: { select: { nome: true } } },
+    });
+    await this.agenda.cancelar('EVENTO', eventoId);
+    await this.programarLembrete(alterado);
+    return this.resposta(alterado);
   }
 
   /** Exclui um evento manual e cancela o lembrete pendente. */
@@ -162,15 +176,64 @@ export class EventosService {
     await this.agenda.cancelar('EVENTO', eventoId);
   }
 
+  private periodo(dados: DadosEvento): { inicio: Date; fim: Date } {
+    const inicio = new Date(dados.dataHoraInicio);
+    const fim = fimDoEvento(
+      inicio,
+      dados.dataHoraFim ? new Date(dados.dataHoraFim) : null,
+    );
+    if (fim <= inicio) {
+      throw Erros.dadosInvalidos(
+        'dataHoraFim',
+        'O fim precisa ser depois do início.',
+      );
+    }
+    return { inicio, fim };
+  }
+
+  /** Lembrete com a antecedência do usuário; o padrão é uma hora antes (RN37). */
+  private async programarLembrete(evento: {
+    id: string;
+    petId: string;
+    titulo: string;
+    tipo: TipoEvento;
+    dataHoraInicio: Date;
+    local: string | null;
+    pet: { nome: string };
+  }) {
+    const destinatarios = await this.agenda.responsaveisDoPet(evento.petId);
+    const hora = evento.dataHoraInicio.toLocaleTimeString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    await this.agenda.agendar(
+      destinatarios.map((destinatarioId) => ({
+        destinatarioId,
+        titulo: `${evento.titulo} às ${hora}`,
+        mensagem: `Compromisso de ${evento.pet.nome}${evento.local ? ` em ${evento.local}` : ''}.`,
+        dataReferencia: evento.dataHoraInicio,
+        tipoEvento: evento.tipo,
+        origemTipo: 'EVENTO',
+        origemId: evento.id,
+      })),
+    );
+  }
+
   private async garantirSemConflito(
     petId: string,
     novo: { inicio: Date; fim: Date },
+    ignorar?: string,
   ) {
     // Eventos podem durar horas: confere os que começaram até um dia antes.
     const desde = new Date(novo.inicio.getTime() - 86_400_000);
     const [eventos, agendamentos] = await Promise.all([
       this.prisma.eventoCalendario.findMany({
-        where: { petId, dataHoraInicio: { gte: desde, lt: novo.fim } },
+        where: {
+          petId,
+          dataHoraInicio: { gte: desde, lt: novo.fim },
+          ...(ignorar ? { id: { not: ignorar } } : {}),
+        },
         select: { dataHoraInicio: true, dataHoraFim: true },
       }),
       this.prisma.agendamento.count({

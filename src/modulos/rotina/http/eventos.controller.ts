@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -99,6 +100,17 @@ export class EventosController {
     @Body() dto: EventoEntradaDto,
   ): Promise<Evento> {
     return this.eventos.criar(usuario, petId, dto);
+  }
+
+  /** UC-10: altera um evento criado pelo tutor. */
+  @Permissoes('rotina:editar')
+  @Put('eventos/:eventoId')
+  alterar(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('eventoId', ParseUUIDPipe) eventoId: string,
+    @Body() dto: EventoEntradaDto,
+  ): Promise<Evento> {
+    return this.eventos.alterar(usuario, eventoId, dto);
   }
 
   @Permissoes('rotina:editar')

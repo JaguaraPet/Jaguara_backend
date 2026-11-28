@@ -108,6 +108,35 @@ describe('UC-10 · Calendário do pet (API)', () => {
     ).expect(409);
   });
 
+  it('CT-10-03: deve alterar o horário do evento e trocar o lembrete', async () => {
+    const alterado = await como(
+      http()
+        .put(`/v1/eventos/${consulta.id}`)
+        .send({
+          titulo: 'Consulta de rotina',
+          tipo: 'CONSULTA',
+          dataHoraInicio: mais(sabado, -60),
+          local: 'Clínica do bairro',
+        }),
+    ).expect(200);
+    expect(alterado.body).toMatchObject({
+      dataHoraInicio: new Date(mais(sabado, -60)).toISOString(),
+      local: 'Clínica do bairro',
+    });
+    const lembretes = await prisma.notificacao.findMany({
+      where: { origemId: consulta.id, status: 'AGENDADA' },
+    });
+    expect(lembretes.length).toBeGreaterThanOrEqual(1);
+    // Volta ao horário original para os próximos casos.
+    await como(
+      http().put(`/v1/eventos/${consulta.id}`).send({
+        titulo: 'Consulta de rotina',
+        tipo: 'CONSULTA',
+        dataHoraInicio: sabado,
+      }),
+    ).expect(200);
+  });
+
   it('deve listar eventos e agendamentos juntos e excluir o evento manual', async () => {
     const lista = await como(
       http().get(

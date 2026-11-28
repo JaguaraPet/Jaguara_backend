@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Jaguara API
-  version: 1.74.0
+  version: 1.75.0
   summary: API REST da plataforma Jaguara (tutores e empresas Enterprise).
   description: |
     Contrato da API do Jaguara (tarefa JAG-68). Os recursos seguem o modelo de classes
@@ -1345,6 +1345,27 @@ paths:
         name: eventoId
         required: true
         schema: { type: string, format: uuid }
+    put:
+      tags: [Rotina]
+      summary: Alterar evento manual (UC-10)
+      description: >-
+        Substitui os dados do evento criado pelo tutor. Confere o conflito de novo, sem contar o
+        próprio evento (RN14), e troca o lembrete pelo do horário novo (RN37). Evento de
+        agendamento ou de outro calendário não muda (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventoEntrada' }
+      responses:
+        '200':
+          description: Evento alterado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evento' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/Validacao' }
     delete:
       tags: [Rotina]
       summary: Excluir evento manual e cancelar o lembrete (UC-10)
