@@ -27,6 +27,9 @@ describe('EventosService (UC-10, RN14)', () => {
         create: jest.fn().mockResolvedValue(evento),
         findUnique: jest.fn().mockResolvedValue({ ...evento, petId: 'p1' }),
         delete: jest.fn().mockResolvedValue(evento),
+        update: jest.fn(({ data }: { data: object }) =>
+          Promise.resolve({ ...evento, petId: 'p1', ...data }),
+        ),
       },
       agendamento: {
         findMany: jest.fn().mockResolvedValue([
@@ -123,5 +126,55 @@ describe('EventosService (UC-10, RN14)', () => {
       origem: 'AGENDAMENTO',
     });
     expect(await codigo(servico.excluir(tutor, 'ev1'))).toBe('EVENTO_EXTERNO');
+  });
+
+  it('CT-10-03: deve alterar o evento sem contar ele mesmo no conflito e trocar o lembrete', async () => {
+    const { prisma, agenda, servico } = montar();
+    const novoInicio = new Date(inicio.getTime() + 3_600_000);
+    const alterado = await servico.alterar(tutor, 'ev1', {
+      titulo: ' Retorno ',
+      tipo: 'CONSULTA',
+      dataHoraInicio: novoInicio.toISOString(),
+      local: '',
+    });
+    expect(prisma.eventoCalendario.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { not: 'ev1' } }) as object,
+      }),
+    );
+    expect(alterado).toMatchObject({
+      titulo: 'Retorno',
+      dataHoraInicio: novoInicio.toISOString(),
+    });
+    expect(alterado.local).toBeUndefined();
+    expect(agenda.cancelar).toHaveBeenCalledWith('EVENTO', 'ev1');
+    expect(agenda.agendar).toHaveBeenCalledWith([
+      expect.objectContaining({ dataReferencia: novoInicio, origemId: 'ev1' }),
+    ]);
+
+    prisma.eventoCalendario.findUnique.mockResolvedValueOnce({
+      ...evento,
+      petId: 'p1',
+      origem: 'CALENDARIO_EXTERNO',
+    });
+    expect(
+      await codigo(
+        servico.alterar(tutor, 'ev1', {
+          titulo: 'X',
+          tipo: 'OUTRO',
+          dataHoraInicio: inicio.toISOString(),
+        }),
+      ),
+    ).toBe('EVENTO_EXTERNO');
+    prisma.eventoCalendario.findUnique.mockResolvedValueOnce(null);
+    expect(
+      await codigo(
+        servico.alterar(tutor, 'ev9', {
+          titulo: 'X',
+          tipo: 'OUTRO',
+          dataHoraInicio: inicio.toISOString(),
+        }),
+      ),
+    ).toBe('NAO_ENCONTRADO');
   });
 });
