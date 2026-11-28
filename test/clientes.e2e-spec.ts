@@ -100,6 +100,24 @@ describe('UC-21 · Clientes da empresa com e sem conta (API)', () => {
       aceito: true,
     });
     expect(consentimento.termo.versao).toBe('1.0');
+    // UC-21 passo 9: o comprovante traz o link (e o QR) de revogação.
+    expect((resposta.body as { linkRevogacao?: string }).linkRevogacao).toMatch(
+      /\/termo\//,
+    );
+  });
+
+  it('CT-21-08: deve gerar o termo vigente em PDF com os dados da empresa para assinar no balcão', async () => {
+    const resposta = await autorizado(
+      http().get(
+        `/v1/empresas/${empresaId}/clientes/termo-impressao?nome=${encodeURIComponent('Lia Prado')}`,
+      ),
+    )
+      .buffer(true)
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/);
+    const texto = (resposta.body as Buffer).toString('latin1');
+    expect(texto.startsWith('%PDF')).toBe(true);
+    expect(texto).toContain('Lia Prado');
   });
 
   it('deve anexar o termo assinado como arquivo e abrir a cópia depois', async () => {

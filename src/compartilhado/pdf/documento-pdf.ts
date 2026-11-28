@@ -23,6 +23,27 @@ export function textoPdf(texto: string): string {
   return latin1.replace(/[\\()]/g, (c) => `\\${c}`);
 }
 
+/**
+ * Quebra um texto longo em linhas de até `largura` caracteres, sem cortar palavras, mantendo as
+ * quebras de parágrafo do original.
+ */
+export function quebrarTexto(texto: string, largura = 95): string[] {
+  const linhas: string[] = [];
+  for (const paragrafo of texto.split(/\r?\n/)) {
+    let atual = '';
+    for (const palavra of paragrafo.split(/\s+/).filter(Boolean)) {
+      if (atual && (atual + ' ' + palavra).length > largura) {
+        linhas.push(atual);
+        atual = palavra;
+      } else {
+        atual = atual ? `${atual} ${palavra}` : palavra;
+      }
+    }
+    linhas.push(atual);
+  }
+  return linhas;
+}
+
 /** Distribui as linhas nas páginas, de cima para baixo, respeitando a margem. */
 export function paginar(
   linhas: LinhaPdf[],

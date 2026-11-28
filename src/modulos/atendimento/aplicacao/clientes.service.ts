@@ -1,3 +1,8 @@
+import {
+  gerarPdf,
+  quebrarTexto,
+} from '../../../compartilhado/pdf/documento-pdf';
+import type { LinhaPdf } from '../../../compartilhado/pdf/documento-pdf';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -71,6 +76,8 @@ export interface ClienteResposta {
   linkTermo?: string;
   /** URL para enviar a cópia do termo com PUT, válida por 5 minutos. */
   urlEnvioTermo?: string;
+  /** Link de revogação do comprovante (só na resposta do cadastro presencial, UC-21 passo 9). */
+  linkRevogacao?: string;
 }
 
 export interface AlteracaoCliente {
@@ -240,6 +247,18 @@ export class ClientesService {
     });
 
     const empresa = await this.nomeEmpresa(empresaId);
+    // UC-21 passo 9: o comprovante com o link (e o QR) de revogação vai ao e-mail do cliente.
+    if (presencial && email) {
+      await this.fila.enviar('COMPROVANTE_CONSENTIMENTO', email, {
+        nome: cliente.nome,
+        empresa,
+        versao: termo.versao,
+        dataHora: agora.toLocaleString('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+        }),
+        link: this.link(token),
+      });
+    }
     if (!presencial && email) {
       await this.fila.enviar('TERMO_CLIENTE', email, {
         nome: cliente.nome,
@@ -250,7 +269,9 @@ export class ClientesService {
     }
     return {
       ...this.resposta(cliente),
-      ...(presencial ? {} : { linkTermo: this.link(token) }),
+      ...(presencial
+        ? { linkRevogacao: this.link(token) }
+        : { linkTermo: this.link(token) }),
       ...(chaveTermo && this.armazenamento
         ? { urlEnvioTermo: this.armazenamento.urlEnvio(chaveTermo) }
         : {}),
@@ -562,6 +583,83 @@ export class ClientesService {
     if (!consentimento?.cliente)
       throw Erros.naoEncontrado('Link não encontrado');
     return consentimento;
+  }
+
+  /**
+   * UC-21 passo 5: o termo de consentimento vigente em PDF, com os dados da empresa e, se
+   * informados, o nome e o CPF do cliente, para imprimir e colher a assinatura no balcão.
+   */
+  async termoParaImpressao(
+    usuario: UsuarioAutenticado,
+    empresaId: string,
+    cliente: { nome?: string; cpf?: string },
+  ): Promise<Buffer> {
+    garantirMesmaEmpresa(usuario, empresaId);
+    const [empresa, termo] = await Promise.all([
+      this.prisma.empresaEnterprise.findUniqueOrThrow({
+        where: { id: empresaId },
+        select: {
+          nomeFantasia: true,
+          razaoSocial: true,
+          cnpj: true,
+          enderecoLogradouro: true,
+          enderecoNumero: true,
+          enderecoCidade: true,
+          enderecoUf: true,
+        },
+      }),
+      this.prisma.termoUso.findFirst({
+        where: {
+          tipo: 'CONSENTIMENTO_CLIENTE',
+          dataVigencia: { lte: new Date() },
+        },
+        orderBy: { dataVigencia: 'desc' },
+      }),
+    ]);
+    if (!termo)
+      throw Erros.conflito(
+        'TERMOS_INDISPONIVEIS',
+        'O termo de consentimento ainda não foi publicado.',
+      );
+    const cnpj = empresa.cnpj.replace(
+      /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
+      '$1.$2.$3/$4-$5',
+    );
+    const linhas: LinhaPdf[] = [
+      { texto: termo.titulo, tamanho: 16, negrito: true },
+      { texto: `Versão ${termo.versao}`, tamanho: 9 },
+      { texto: 'Empresa', negrito: true, antes: 10 },
+      { texto: `${empresa.nomeFantasia} (${empresa.razaoSocial})` },
+      {
+        texto: `CNPJ ${cnpj} · ${empresa.enderecoLogradouro}, ${empresa.enderecoNumero} · ${empresa.enderecoCidade}/${empresa.enderecoUf}`,
+        tamanho: 9,
+      },
+      { texto: 'Cliente', negrito: true, antes: 10 },
+      {
+        texto: `Nome: ${cliente.nome?.trim() || '_______________________________________________'}`,
+      },
+      { texto: `CPF: ${cliente.cpf?.trim() || '______________________'}` },
+      { texto: 'Termo', negrito: true, antes: 10 },
+      ...quebrarTexto(termo.conteudo).map((texto) => ({ texto, tamanho: 10 })),
+      { texto: 'Declaro que li e concordo com este termo.', antes: 16 },
+      {
+        texto:
+          'Local e data: ______________________________, ____/____/________',
+        antes: 14,
+      },
+      {
+        texto:
+          'Assinatura do cliente: ________________________________________',
+        antes: 22,
+      },
+      {
+        texto:
+          'Depois do cadastro, o cliente recebe o comprovante com o código QR para revogar quando quiser.',
+        tamanho: 8,
+        antes: 20,
+      },
+    ];
+    return gerarPdf(termo.titulo, linhas);
   }
 
   private async nomeEmpresa(empresaId: string) {

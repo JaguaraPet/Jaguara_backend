@@ -8,7 +8,11 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -157,6 +161,18 @@ export class NovoClienteDto {
   evidenciaArquivo?: ArquivoTermoDto;
 }
 
+export class TermoImpressaoDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  nome?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(14)
+  cpf?: string;
+}
+
 export class AlteracaoClienteDto {
   @IsOptional()
   @IsString()
@@ -246,6 +262,28 @@ export class ClientesController {
     @Ip() ip: string,
   ): Promise<ClienteResposta> {
     return this.clientes.cadastrar(usuario, empresaId, dto, ip);
+  }
+
+  /** UC-21 passo 5: termo vigente em PDF para imprimir e assinar no balcão. */
+  @Permissoes('cliente:editar')
+  @Get('termo-impressao')
+  async termoParaImpressao(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('empresaId', ParseUUIDPipe) empresaId: string,
+    @Query() cliente: TermoImpressaoDto,
+    @Res({ passthrough: true }) resposta: Response,
+  ): Promise<StreamableFile> {
+    const pdf = await this.clientes.termoParaImpressao(
+      usuario,
+      empresaId,
+      cliente,
+    );
+    resposta.setHeader('Content-Type', 'application/pdf');
+    resposta.setHeader(
+      'Content-Disposition',
+      'inline; filename="termo-de-consentimento.pdf"',
+    );
+    return new StreamableFile(pdf);
   }
 
   /** UC-21: corrige nome, contato e observações do cliente. */
