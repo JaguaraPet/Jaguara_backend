@@ -730,11 +730,14 @@ model LogAuditoria {
   nivel        NivelLog
   ipOrigem     String?  @map("ip_origem") @db.VarChar(255)
   autorId      String?  @map("autor_id") @db.Uuid
+  /// Empresa de quem fez a ação (conta da empresa ou funcionário), para a atividade da equipe.
+  empresaId    String?  @map("empresa_id") @db.Uuid
   criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   autor        Usuario? @relation(fields: [autorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_log_auditoria_autor_id")
 
   @@index([dataHora(sort: Desc), nivel], map: "ix_log_auditoria_data")
+  @@index([empresaId, dataHora(sort: Desc)], map: "ix_log_auditoria_empresa")
   @@map("log_auditoria")
 }
 

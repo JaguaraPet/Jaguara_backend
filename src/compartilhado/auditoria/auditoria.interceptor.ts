@@ -41,10 +41,10 @@ export class AuditoriaInterceptor implements NestInterceptor {
       CHAVE_AUDITAR,
       contexto.getHandler(),
     );
-    if (!config) return proximo.handle();
     const requisicao = contexto
       .switchToHttp()
       .getRequest<Request & { usuario?: UsuarioAutenticado }>();
+    if (!config) return this.registrarAtividade(requisicao, proximo);
     return proximo.handle().pipe(
       tap((resposta) => {
         const id =
@@ -60,9 +60,60 @@ export class AuditoriaInterceptor implements NestInterceptor {
           entidadeId: String(id),
           nivel: config.nivel,
           autorId: requisicao.usuario?.sub,
+          empresaId: requisicao.usuario?.empresaId,
+          ip: requisicao.ip,
+        });
+      }),
+    );
+  }
+
+  /**
+   * Atividade da equipe: toda ação que muda dados, feita pela conta da empresa ou por um
+   * funcionário, fica registrada com quem fez, a rota e a empresa. A descrição legível é montada
+   * na leitura (dominio/descricao-atividade.ts).
+   */
+  private registrarAtividade(
+    requisicao: Request & { usuario?: UsuarioAutenticado },
+    proximo: CallHandler,
+  ): Observable<unknown> {
+    const usuario = requisicao.usuario;
+    const rota = (requisicao.route as { path?: string } | undefined)?.path;
+    if (
+      !usuario?.empresaId ||
+      (usuario.tipo !== 'EMPRESA' && usuario.tipo !== 'FUNCIONARIO') ||
+      !METODOS_QUE_MUDAM.has(requisicao.method) ||
+      !rota ||
+      ROTAS_SEM_REGISTRO.some((r) => rota.includes(r))
+    ) {
+      return proximo.handle();
+    }
+    return proximo.handle().pipe(
+      tap((resposta) => {
+        const parametros = Object.values(requisicao.params ?? {});
+        void this.auditoria.registrar({
+          acao: `${requisicao.method} ${rota.replace(/^\/v\d+/, '')}`,
+          entidade: 'Atividade',
+          entidadeId: String(
+            parametros[parametros.length - 1] ??
+              (resposta as { id?: string } | undefined)?.id ??
+              '-',
+          ),
+          nivel: 'INFO',
+          autorId: usuario.sub,
+          empresaId: usuario.empresaId,
           ip: requisicao.ip,
         });
       }),
     );
   }
 }
+
+const METODOS_QUE_MUDAM = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** Rotas técnicas que não interessam à equipe (renovação de sessão, aparelhos do push). */
+const ROTAS_SEM_REGISTRO = [
+  '/auth/renovacao',
+  '/dispositivos',
+  '/lidas',
+  '/leitura',
+];

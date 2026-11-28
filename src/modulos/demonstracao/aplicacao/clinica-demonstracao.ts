@@ -5,6 +5,7 @@ import {
   Gravidade,
   MeioColeta,
   MetodoPagamento,
+  NivelLog,
   Prisma,
   Sexo,
   StatusAgendamento,
@@ -963,7 +964,34 @@ export async function criarClinicaDemonstracao(
           recursoId: consultorios[(i + d + 13) % 2],
         },
       });
+      // Atividade da equipe com o mesmo texto que a API grava (auditoria.interceptor.ts): a
+      // recepção aceitou o pedido e o veterinário registrou o atendimento.
+      const aceiteEm = emBrasilia(agora, d - 5, '12:00');
+      if (aceiteEm < agora) {
+        await db.logAuditoria.create({
+          data: {
+            dataHora: aceiteEm,
+            acao: 'POST /solicitacoes/:solicitacaoId/aceite',
+            entidade: 'Atividade',
+            entidadeId: agendamento.id,
+            nivel: NivelLog.INFO,
+            autorId: funcionario.rafael,
+            empresaId,
+          },
+        });
+      }
       if (status !== StatusAgendamento.REALIZADO) continue;
+      await db.logAuditoria.create({
+        data: {
+          dataHora: fim,
+          acao: 'POST /agendamentos/:agendamentoId/atendimento',
+          entidade: 'Atividade',
+          entidadeId: agendamento.id,
+          nivel: NivelLog.INFO,
+          autorId: vet,
+          empresaId,
+        },
+      });
 
       await db.atendimento.create({
         data: {

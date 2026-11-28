@@ -9,6 +9,8 @@ export interface RegistroAuditoria {
   entidadeId: string;
   nivel: NivelLog;
   autorId?: string | null;
+  /** Empresa de quem fez a ação, para a atividade da equipe. */
+  empresaId?: string | null;
   ip?: string;
   detalhes?: string;
 }
@@ -33,6 +35,7 @@ export class AuditoriaService {
           entidadeId: registro.entidadeId.slice(0, 255),
           nivel: registro.nivel,
           autorId: registro.autorId ?? null,
+          empresaId: registro.empresaId ?? null,
           ipOrigem: registro.ip?.slice(0, 255),
           detalhes: registro.detalhes,
         },
