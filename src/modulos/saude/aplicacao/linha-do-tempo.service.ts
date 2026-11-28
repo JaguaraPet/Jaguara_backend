@@ -10,6 +10,19 @@ import { PoliticaSaude } from './politica-saude';
  * Linha do tempo do pet (UC-35): vacinas, exames, tratamentos, compromissos e atendimentos
  * em ordem cronológica. A empresa só vê com o escopo LINHA_DO_TEMPO (RN26, CT-35-02).
  */
+/**
+ * Datas sem hora (vacina, exame, início do tratamento, foto) vão ao meio-dia UTC: à meia-noite UTC
+ * elas apareciam um dia antes no horário de Brasília.
+ */
+function doDia(data: Date): string {
+  return `${data.toISOString().slice(0, 10)}T12:00:00.000Z`;
+}
+
+/** O nome da vacina às vezes já começa com "Vacina" ("Vacina V10"): não repete a palavra. */
+function tituloDaVacina(nome: string): string {
+  return /^vacina\b/i.test(nome) ? nome : `Vacina ${nome}`;
+}
+
 @Injectable()
 export class LinhaDoTempoService {
   constructor(
@@ -74,7 +87,7 @@ export class LinhaDoTempoService {
 
     return ordenarLinhaDoTempo([
       ...fotos.map((f) => ({
-        data: f.tiradaEm.toISOString(),
+        data: doDia(f.tiradaEm),
         tipo: 'FOTO' as const,
         titulo: f.legenda ?? 'Foto',
         referenciaId: f.id,
@@ -85,19 +98,19 @@ export class LinhaDoTempoService {
         ),
       })),
       ...vacinas.map((v) => ({
-        data: v.dataAplicacao.toISOString(),
+        data: doDia(v.dataAplicacao),
         tipo: 'VACINACAO' as const,
-        titulo: `Vacina ${v.nomeVacina}`,
+        titulo: tituloDaVacina(v.nomeVacina),
         referenciaId: v.id,
       })),
       ...exames.map((e) => ({
-        data: e.dataRealizacao.toISOString(),
+        data: doDia(e.dataRealizacao),
         tipo: 'EXAME' as const,
         titulo: `Exame: ${e.tipoExame}`,
         referenciaId: e.id,
       })),
       ...tratamentos.map((t) => ({
-        data: t.dataInicio.toISOString(),
+        data: doDia(t.dataInicio),
         tipo: 'TRATAMENTO' as const,
         titulo: `Início do tratamento: ${t.medicamento}`,
         referenciaId: t.id,
