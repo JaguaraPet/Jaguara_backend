@@ -310,6 +310,57 @@ describe('ClientesService', () => {
     expect(await codigo(servico.aceitar('x', 'ip'))).toBe('LINK_EXPIRADO');
   });
 
+  it('deve corrigir nome e contato e guardar observações só com consentimento (UC-21)', async () => {
+    prisma.cliente.findFirst.mockResolvedValue(clienteBanco());
+    prisma.cliente.update.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve(clienteBanco(data)),
+    );
+    const alterado = await servico.alterar(funcionario, 'e1', 'c1', {
+      nome: ' Maria Lima ',
+      email: 'MARIA@novo.com',
+      telefone: '',
+      observacoes: 'Chega cedo',
+    });
+    expect(prisma.cliente.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          nome: 'Maria Lima',
+          email: 'maria@novo.com',
+          telefone: null,
+          observacoes: 'Chega cedo',
+        },
+      }),
+    );
+    expect(alterado).toMatchObject({
+      nome: 'Maria Lima',
+      observacoes: 'Chega cedo',
+    });
+
+    expect(
+      await codigo(servico.alterar(funcionario, 'e1', 'c1', { nome: ' ' })),
+    ).toBe('DADOS_INVALIDOS');
+    prisma.cliente.findFirst.mockResolvedValue(
+      clienteBanco({ consentimento: [{ aceito: false, dataRevogacao: null }] }),
+    );
+    expect(
+      await codigo(
+        servico.alterar(funcionario, 'e1', 'c1', { observacoes: 'x' }),
+      ),
+    ).toBe('DADOS_INVALIDOS');
+    expect(
+      await codigo(servico.alterar(funcionario, 'e1', 'c1', { email: '' })),
+    ).toBe('DADOS_INVALIDOS');
+    prisma.cliente.findFirst.mockResolvedValue(clienteBanco({ ativo: false }));
+    expect(
+      await codigo(servico.alterar(funcionario, 'e1', 'c1', { nome: 'Ana' })),
+    ).toBe('CLIENTE_INATIVO');
+    prisma.cliente.findFirst.mockResolvedValue(null);
+    expect(
+      await codigo(servico.alterar(funcionario, 'e1', 'c9', { nome: 'Ana' })),
+    ).toBe('NAO_ENCONTRADO');
+  });
+
   it('deve revogar e anonimizar quando a empresa registra o pedido do cliente', async () => {
     prisma.cliente.findFirst.mockResolvedValue(clienteBanco());
     await servico.revogarPelaEmpresa(funcionario, 'e1', 'c1');

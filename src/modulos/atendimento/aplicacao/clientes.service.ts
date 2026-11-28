@@ -66,9 +66,18 @@ export interface ClienteResposta {
   consentimento: SituacaoConsentimento;
   /** O termo assinado está anexado. */
   possuiTermoAnexado: boolean;
+  /** Só com o consentimento vigente (RN41). */
+  observacoes?: string;
   linkTermo?: string;
   /** URL para enviar a cópia do termo com PUT, válida por 5 minutos. */
   urlEnvioTermo?: string;
+}
+
+export interface AlteracaoCliente {
+  nome?: string;
+  telefone?: string;
+  email?: string;
+  observacoes?: string;
 }
 
 export interface PetEntrada {
@@ -313,6 +322,65 @@ export class ClientesService {
   }
 
   /** Revogação pedida pelo cliente à empresa (RN41). */
+  /**
+   * UC-21: corrige nome e contato do cliente. Observações só com o consentimento vigente
+   * (RN41); o CPF não muda, porque identifica o cliente na empresa (RN25).
+   */
+  async alterar(
+    usuario: UsuarioAutenticado,
+    empresaId: string,
+    clienteId: string,
+    dados: AlteracaoCliente,
+  ): Promise<ClienteResposta> {
+    garantirMesmaEmpresa(usuario, empresaId);
+    const atual = await this.prisma.cliente.findFirst({
+      where: { id: clienteId, empresaId },
+      include: incluirConsentimento,
+    });
+    if (!atual) throw Erros.naoEncontrado('Cliente não encontrado');
+    if (!atual.ativo) {
+      throw Erros.conflito(
+        'CLIENTE_INATIVO',
+        'O cliente revogou o consentimento; os dados não podem mais ser alterados.',
+      );
+    }
+    const vigente = situacaoConsentimento(atual.consentimento[0]) === 'VIGENTE';
+    if (dados.observacoes !== undefined && !vigente) {
+      throw Erros.dadosInvalidos(
+        'observacoes',
+        'Observações só depois do consentimento do cliente (RN41).',
+      );
+    }
+    const nome = dados.nome?.trim();
+    if (dados.nome !== undefined && !nome) {
+      throw Erros.dadosInvalidos('nome', 'Informe o nome do cliente');
+    }
+    const vazioParaNulo = (v: string | undefined) =>
+      v === undefined ? undefined : v.trim() || null;
+    const email = vazioParaNulo(dados.email)?.toLowerCase() ?? null;
+    if (dados.email !== undefined && !email && !vigente) {
+      throw Erros.dadosInvalidos(
+        'email',
+        'O pré-cadastro precisa do e-mail para o cliente receber o termo.',
+      );
+    }
+    const alterado = await this.prisma.cliente.update({
+      where: { id: clienteId },
+      data: {
+        ...(nome ? { nome } : {}),
+        ...(dados.telefone !== undefined
+          ? { telefone: vazioParaNulo(dados.telefone) }
+          : {}),
+        ...(dados.email !== undefined ? { email } : {}),
+        ...(dados.observacoes !== undefined
+          ? { observacoes: vazioParaNulo(dados.observacoes) }
+          : {}),
+      },
+      include: incluirConsentimento,
+    });
+    return this.resposta(alterado);
+  }
+
   async revogarPelaEmpresa(
     usuario: UsuarioAutenticado,
     empresaId: string,
@@ -770,6 +838,7 @@ export class ClientesService {
     email: string | null;
     tutorId: string | null;
     ativo: boolean;
+    observacoes?: string | null;
     consentimento: {
       aceito: boolean;
       dataRevogacao: Date | null;
@@ -789,6 +858,10 @@ export class ClientesService {
       ativo: c.ativo,
       consentimento: situacaoConsentimento(c.consentimento[0]),
       possuiTermoAnexado: !!c.consentimento[0]?.evidenciaUrl,
+      ...(c.observacoes &&
+      situacaoConsentimento(c.consentimento[0]) === 'VIGENTE'
+        ? { observacoes: c.observacoes }
+        : {}),
     };
   }
 }

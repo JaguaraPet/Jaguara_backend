@@ -6,6 +6,7 @@ import {
   Ip,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
@@ -156,6 +157,31 @@ export class NovoClienteDto {
   evidenciaArquivo?: ArquivoTermoDto;
 }
 
+export class AlteracaoClienteDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  nome?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  telefone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  @Matches(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, {
+    message: 'Informe um e-mail válido',
+  })
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  observacoes?: string;
+}
+
 export class PetEntradaDto {
   @IsString()
   @IsNotEmpty({ message: 'Informe o nome do pet' })
@@ -220,6 +246,24 @@ export class ClientesController {
     @Ip() ip: string,
   ): Promise<ClienteResposta> {
     return this.clientes.cadastrar(usuario, empresaId, dto, ip);
+  }
+
+  /** UC-21: corrige nome, contato e observações do cliente. */
+  @Permissoes('cliente:editar')
+  @Auditar({
+    acao: 'CLIENTE_ALTERADO',
+    entidade: 'Cliente',
+    nivel: 'INFO',
+    parametro: 'clienteId',
+  })
+  @Patch(':clienteId')
+  alterar(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('empresaId', ParseUUIDPipe) empresaId: string,
+    @Param('clienteId', ParseUUIDPipe) clienteId: string,
+    @Body() dto: AlteracaoClienteDto,
+  ): Promise<ClienteResposta> {
+    return this.clientes.alterar(usuario, empresaId, clienteId, dto);
   }
 
   /** Importação de clientes por planilha (CSV lido na web). */
