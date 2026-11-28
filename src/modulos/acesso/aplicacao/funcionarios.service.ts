@@ -11,6 +11,7 @@ import {
   normalizarCpf,
 } from '../../../compartilhado/cripto/cifragem';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
+import { garantirLimiteUsuarios } from '../../financeiro/aplicacao/limites-plano';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { FilaEmailService } from '../../notificacao/aplicacao/fila-email.service';
 import {
@@ -107,6 +108,8 @@ export class FuncionariosService {
     if (!cpfValido(cpf))
       throw Erros.dadosInvalidos('cpf', 'CPF inválido. Confira os números.');
     await this.garantirPerfilDaEmpresa(dados.perfilId, empresaId);
+    // Limite de usuários do plano e assinatura em dia.
+    await garantirLimiteUsuarios(this.prisma, empresaId);
     if (
       await this.prisma.usuario.findUnique({
         where: { email },

@@ -48,7 +48,16 @@ describe('FuncionariosService', () => {
 
   beforeEach(() => {
     prisma = {
+      assinaturaEmpresa: {
+        findUnique: jest.fn().mockResolvedValue({
+          plano: 'EQUIPE',
+          status: 'ATIVA',
+          testeAte: new Date(),
+          periodoAte: null,
+        }),
+      },
       funcionarioEnterprise: {
+        count: jest.fn().mockResolvedValue(1),
         findMany: jest.fn().mockResolvedValue([registro]),
         findUnique: jest.fn().mockResolvedValue(null),
         findUniqueOrThrow: jest.fn().mockResolvedValue(registro),

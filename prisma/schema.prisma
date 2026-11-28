@@ -306,6 +306,38 @@ model Avaliacao {
   @@map("avaliacao")
 }
 
+/// Assinatura do Jaguara Enterprise pela empresa: plano, teste grátis e cobrança mensal.
+model AssinaturaEmpresa {
+  id           String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId    String                  @unique @map("empresa_id") @db.Uuid
+  plano        PlanoEmpresa
+  status       StatusAssinaturaEmpresa
+  testeAte     DateTime                @map("teste_ate") @db.Timestamptz(6)
+  periodoAte   DateTime?               @map("periodo_ate") @db.Timestamptz(6)
+  /// Assinatura recorrente no gateway (preapproval do Mercado Pago).
+  gatewayId    String?                 @unique @map("gateway_id") @db.VarChar(255)
+  criadoEm     DateTime                @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm DateTime                @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa      EmpresaEnterprise       @relation(fields: [empresaId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assinatura_empresa_empresa_id")
+
+  @@map("assinatura_empresa")
+}
+
+/// Conta do Mercado Pago da empresa, conectada por OAuth: o pagamento cai direto nela.
+model ContaRecebimento {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId        String            @unique @map("empresa_id") @db.Uuid
+  contaGatewayId   String            @map("conta_gateway_id") @db.VarChar(64)
+  tokenCifrado     Bytes             @map("token_cifrado")
+  renovacaoCifrada Bytes?            @map("renovacao_cifrada")
+  expiraEm         DateTime          @map("expira_em") @db.Timestamptz(6)
+  conectadaEm      DateTime          @default(now()) @map("conectada_em") @db.Timestamptz(6)
+  atualizadoEm     DateTime          @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa          EmpresaEnterprise @relation(fields: [empresaId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_conta_recebimento_empresa_id")
+
+  @@map("conta_recebimento")
+}
+
 /// Rotina criada pelo tutor (passeio, banho, antipulgas...): gera os itens do dia e os lembretes.
 model Rotina {
   id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -442,6 +474,8 @@ model EmpresaEnterprise {
   recurso               Recurso[]
   servico               Servico[]
   avaliacao             Avaliacao[]
+  assinaturaEmpresa     AssinaturaEmpresa?
+  contaRecebimento      ContaRecebimento?
   demonstracao          Demonstracao?
 
   @@map("empresa_enterprise")
@@ -1477,6 +1511,24 @@ enum TipoItemMemorial {
   HOMENAGEM
 
   @@map("tipo_item_memorial")
+}
+
+enum PlanoEmpresa {
+  ESSENCIAL
+  EQUIPE
+  CLINICA
+
+  @@map("plano_empresa")
+}
+
+enum StatusAssinaturaEmpresa {
+  TESTE
+  PENDENTE
+  ATIVA
+  ATRASADA
+  CANCELADA
+
+  @@map("status_assinatura_empresa")
 }
 
 enum TipoPlano {

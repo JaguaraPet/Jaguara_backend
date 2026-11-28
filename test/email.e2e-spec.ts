@@ -56,15 +56,16 @@ describe('Fila de e-mail (integração com Redis)', () => {
   }
 
   it('deve enviar pelo worker quando a API coloca o e-mail na fila', async () => {
-    await app
-      .get(FilaEmailService)
-      .enviar('CONFIRMACAO_CADASTRO', 'ana@exemplo.com', {
-        nome: 'Ana',
-        link: 'http://localhost:5173/confirmar-email?token=abc',
-        validadeHoras: 24,
-      });
-    await esperar(() => enviados.length === 1);
-    expect(enviados[0].assunto).toContain('Confirme');
-    expect(enviados[0].para).toBe('ana@exemplo.com');
+    // A fila do Redis é a mesma de todos os testes de integração: os outros deixam e-mails
+    // esperando, e o worker envia esse acúmulo junto. Por isso o teste procura o próprio e-mail.
+    const para = `ana.${Date.now()}@exemplo.com`;
+    await app.get(FilaEmailService).enviar('CONFIRMACAO_CADASTRO', para, {
+      nome: 'Ana',
+      link: 'http://localhost:5173/confirmar-email?token=abc',
+      validadeHoras: 24,
+    });
+    await esperar(() => enviados.some((m) => m.para === para), 20_000);
+    const recebido = enviados.find((m) => m.para === para);
+    expect(recebido?.assunto).toContain('Confirme');
   });
 });

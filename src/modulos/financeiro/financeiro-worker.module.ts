@@ -6,6 +6,8 @@ import { NotificacaoModule } from '../notificacao/notificacao.module';
 import { PoliticaAcessoPet } from '../pet/aplicacao/politica-acesso-pet';
 import { AssinaturasService } from './aplicacao/assinaturas.service';
 import { PagamentosService } from './aplicacao/pagamentos.service';
+import { PlanosEmpresaService } from './aplicacao/planos-empresa.service';
+import { provedorGatewayAssinaturas } from './infra/gateway-assinaturas';
 import { provedorGateway } from './infra/gateway.provider';
 import {
   FILA_ROTINAS_FINANCEIRO,
@@ -27,6 +29,8 @@ import {
     PoliticaAcessoPet,
     PagamentosService,
     AssinaturasService,
+    PlanosEmpresaService,
+    provedorGatewayAssinaturas,
     provedorGateway,
     ReconciliacaoPagamentosProcessor,
   ],

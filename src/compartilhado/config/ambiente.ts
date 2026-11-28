@@ -59,6 +59,11 @@ export const esquemaAmbiente = z.object({
   // Gateway de pagamento (ARQ-03, seção 3.1). Sem token, o gateway é simulado.
   MP_ACCESS_TOKEN: z.string().optional(),
   MP_WEBHOOK_SEGREDO: z.string().optional(),
+  /** Só no ambiente de teste do Mercado Pago: e-mail da compradora de teste usado como pagador. */
+  MP_PAGADOR_TESTE: z.preprocess(
+    (valor) => (valor === '' ? undefined : valor),
+    z.string().optional(),
+  ),
   // Vazio no .env.example conta como não informado.
   URL_API_PUBLICA: z.preprocess(
     (valor) => (valor === '' ? undefined : valor),

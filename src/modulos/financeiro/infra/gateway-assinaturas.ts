@@ -1,0 +1,165 @@
+import { Logger, Provider } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Ambiente } from '../../../compartilhado/config/ambiente';
+import {
+  statusDaAssinaturaGateway,
+  type StatusAssinaturaEmpresa,
+} from '../dominio/plano-empresa';
+import { GatewayIndisponivel } from './gateway-mercado-pago';
+
+export interface NovaAssinatura {
+  referencia: string;
+  descricao: string;
+  valorMensal: number;
+  emailPagador: string;
+  urlRetorno: string;
+}
+
+export interface SituacaoAssinaturaGateway {
+  id: string;
+  status: StatusAssinaturaEmpresa | null;
+  /** Onde a empresa autoriza a cobrança recorrente. */
+  urlPagamento?: string;
+  referencia?: string;
+  proximaCobranca?: string;
+}
+
+/** Porta da cobrança recorrente dos planos da empresa. */
+export abstract class GatewayAssinaturas {
+  abstract criar(a: NovaAssinatura): Promise<SituacaoAssinaturaGateway>;
+  abstract consultar(id: string): Promise<SituacaoAssinaturaGateway | null>;
+  abstract cancelar(id: string): Promise<void>;
+}
+
+interface Preapproval {
+  id: string;
+  status: string;
+  init_point?: string;
+  external_reference?: string;
+  next_payment_date?: string;
+}
+
+/** Assinaturas sem plano associado do Mercado Pago (POST /preapproval). */
+export class GatewayAssinaturasMercadoPago extends GatewayAssinaturas {
+  private readonly log = new Logger(GatewayAssinaturasMercadoPago.name);
+
+  constructor(
+    private readonly token: string,
+    private readonly buscar: typeof fetch = (e, o) => globalThis.fetch(e, o),
+    private readonly urlBase = 'https://api.mercadopago.com',
+  ) {
+    super();
+  }
+
+  async criar(a: NovaAssinatura): Promise<SituacaoAssinaturaGateway> {
+    const p = await this.chamar('/preapproval', {
+      method: 'POST',
+      body: JSON.stringify({
+        reason: a.descricao,
+        external_reference: a.referencia,
+        payer_email: a.emailPagador,
+        back_url: a.urlRetorno,
+        status: 'pending',
+        auto_recurring: {
+          frequency: 1,
+          frequency_type: 'months',
+          transaction_amount: a.valorMensal,
+          currency_id: 'BRL',
+        },
+      }),
+    });
+    if (!p) throw new GatewayIndisponivel();
+    return this.situacao(p);
+  }
+
+  async consultar(id: string): Promise<SituacaoAssinaturaGateway | null> {
+    const p = await this.chamar(`/preapproval/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    });
+    return p ? this.situacao(p) : null;
+  }
+
+  async cancelar(id: string): Promise<void> {
+    await this.chamar(`/preapproval/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'cancelled' }),
+    });
+  }
+
+  private situacao(p: Preapproval): SituacaoAssinaturaGateway {
+    return {
+      id: p.id,
+      status: statusDaAssinaturaGateway(p.status),
+      urlPagamento: p.init_point,
+      referencia: p.external_reference,
+      proximaCobranca: p.next_payment_date,
+    };
+  }
+
+  private async chamar(
+    caminho: string,
+    opcoes: RequestInit,
+  ): Promise<Preapproval | null> {
+    let r: Response;
+    try {
+      r = await this.buscar(`${this.urlBase}${caminho}`, {
+        ...opcoes,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`,
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (erro) {
+      this.log.error(`Assinaturas sem resposta: ${String(erro)}`);
+      throw new GatewayIndisponivel();
+    }
+    if (r.status === 404) return null;
+    if (!r.ok) {
+      this.log.error(
+        `Assinaturas respondeu ${r.status}: ${(await r.text()).slice(0, 300)}`,
+      );
+      throw new GatewayIndisponivel();
+    }
+    return (await r.json()) as Preapproval;
+  }
+}
+
+/** Sem token do Mercado Pago: a assinatura fica ativa na hora (desenvolvimento, testes e demonstração). */
+export class GatewayAssinaturasSimulado extends GatewayAssinaturas {
+  private readonly referencias = new Map<string, string>();
+
+  criar(a: NovaAssinatura): Promise<SituacaoAssinaturaGateway> {
+    const id = `simulada-${a.referencia}`;
+    this.referencias.set(id, a.referencia);
+    return Promise.resolve({
+      id,
+      status: 'ATIVA',
+      urlPagamento: a.urlRetorno,
+      referencia: a.referencia,
+    });
+  }
+
+  consultar(id: string): Promise<SituacaoAssinaturaGateway | null> {
+    return Promise.resolve({
+      id,
+      status: 'ATIVA',
+      referencia: this.referencias.get(id),
+    });
+  }
+
+  cancelar(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+export const provedorGatewayAssinaturas: Provider = {
+  provide: GatewayAssinaturas,
+  inject: [ConfigService],
+  useFactory: (config: ConfigService<Ambiente, true>) => {
+    const token = config.get('MP_ACCESS_TOKEN', { infer: true });
+    return token
+      ? new GatewayAssinaturasMercadoPago(token)
+      : new GatewayAssinaturasSimulado();
+  },
+};

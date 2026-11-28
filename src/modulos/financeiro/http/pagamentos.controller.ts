@@ -1,3 +1,4 @@
+import { PlanosEmpresaService } from '../aplicacao/planos-empresa.service';
 import {
   Body,
   Controller,
@@ -79,6 +80,7 @@ export class PagamentosController {
   constructor(
     private readonly pagamentos: PagamentosService,
     private readonly config: ConfigService<Ambiente, true>,
+    private readonly planos: PlanosEmpresaService,
   ) {}
 
   /** UC-44: o tutor paga um serviço agendado ou a assinatura com PIX, cartão ou boleto. */
@@ -119,6 +121,11 @@ export class PagamentosController {
     }
     const tipo = consulta.type ?? corpo?.type;
     if (tipo === 'payment' && dataId) await this.pagamentos.sincronizar(dataId);
+    if (
+      (tipo === 'subscription_preapproval' || tipo === 'preapproval') &&
+      dataId
+    )
+      await this.planos.sincronizar(dataId);
     return { recebido: true };
   }
 }

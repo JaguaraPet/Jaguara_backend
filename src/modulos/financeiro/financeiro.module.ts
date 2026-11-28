@@ -13,6 +13,9 @@ import { DespesasController } from './http/despesas.controller';
 import { PagamentosController } from './http/pagamentos.controller';
 import { RelatoriosController } from './http/relatorios.controller';
 import { provedorGateway } from './infra/gateway.provider';
+import { provedorGatewayAssinaturas } from './infra/gateway-assinaturas';
+import { PlanosEmpresaService } from './aplicacao/planos-empresa.service';
+import { PlanosEmpresaController } from './http/planos-empresa.controller';
 
 @Module({
   imports: [PetModule, NotificacaoModule, ComunicacaoModule],
@@ -22,6 +25,7 @@ import { provedorGateway } from './infra/gateway.provider';
     AssinaturasController,
     RelatoriosController,
     ConsultaPagamentosController,
+    PlanosEmpresaController,
   ],
   providers: [
     PagamentosService,
@@ -30,6 +34,8 @@ import { provedorGateway } from './infra/gateway.provider';
     RelatorioDespesasService,
     ConsultaPagamentosService,
     provedorGateway,
+    provedorGatewayAssinaturas,
+    PlanosEmpresaService,
   ],
   exports: [PagamentosService],
 })
