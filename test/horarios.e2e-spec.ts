@@ -71,7 +71,7 @@ describe('UC-24 · Horários de atuação (API)', () => {
     expect(resposta.body).toMatchObject({ codigo: 'HORARIO_SOBREPOSTO' });
   });
 
-  it('deve exigir só um entre profissional e recurso e o fim depois do início', async () => {
+  it('deve exigir só um entre profissional e recurso e horas válidas', async () => {
     await autorizado(http().post(horarios()))
       .send({
         diaSemana: 'TERCA',
@@ -85,7 +85,7 @@ describe('UC-24 · Horários de atuação (API)', () => {
       .send({
         diaSemana: 'TERCA',
         horaInicio: '12:00',
-        horaFim: '08:00',
+        horaFim: '24:00',
         recursoId,
       })
       .expect(422);
@@ -127,5 +127,29 @@ describe('UC-24 · Horários de atuação (API)', () => {
       http().get(`/v1/horarios-atuacao/${segunda.id}/agendamentos`),
     ).expect(200);
     expect(impacto.body).toEqual({ agendamentosFuturos: 0 });
+  });
+
+  it('UC-24 FA7: deve aceitar plantão que vira a noite e recusar o horário que invade a madrugada', async () => {
+    const plantao = await autorizado(http().post(horarios()))
+      .send({
+        diaSemana: 'QUARTA',
+        horaInicio: '22:00',
+        horaFim: '06:00',
+        funcionarioId: profissionalId,
+      })
+      .expect(201);
+    expect(plantao.body).toMatchObject({
+      horaInicio: '22:00',
+      horaFim: '06:00',
+    });
+    const resposta = await autorizado(http().post(horarios()))
+      .send({
+        diaSemana: 'QUINTA',
+        horaInicio: '05:00',
+        horaFim: '12:00',
+        funcionarioId: profissionalId,
+      })
+      .expect(409);
+    expect(resposta.body).toMatchObject({ codigo: 'HORARIO_SOBREPOSTO' });
   });
 });

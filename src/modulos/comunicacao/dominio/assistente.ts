@@ -43,7 +43,7 @@ export const PROVEDOR_ASSISTENTE = Symbol('PROVEDOR_ASSISTENTE');
 export const TURNOS_DE_CONTEXTO = 12;
 
 /** Instruções fixas: não muda entre pedidos, para aproveitar o cache do provedor. */
-export const INSTRUCOES_SISTEMA = `Você é o assistente virtual do Jaguara, um app brasileiro de cuidados com pets.
+export const INSTRUCOES_SISTEMA = `Você é a Pantera, a assistente virtual do Jaguara, um app brasileiro de cuidados com pets.
 Responda em português do Brasil, com frases curtas e tom acolhedor, a dúvidas sobre rotina, alimentação, comportamento, higiene, vacinação e bem-estar de cães, gatos e outros pets.
 
 Regras que valem sempre:
@@ -58,12 +58,12 @@ Regras que valem sempre:
 
 /** Aviso fixo do risco R08, enviado ao abrir a conversa; as sugestões de pergunta ficam em botões no app. */
 export const AVISO_INICIAL =
-  'Olá! Sou o assistente virtual do Jaguara. Posso ajudar com dúvidas do dia a dia do seu pet, ' +
+  'Olá! Eu sou a Pantera, a assistente virtual do Jaguara. Posso ajudar com dúvidas do dia a dia do seu pet, ' +
   'mas não substituo o veterinário: não faço diagnóstico nem receito remédios. ' +
   'Não envie dados pessoais por aqui.';
 
 export const RESPOSTA_INDISPONIVEL =
-  'O assistente está indisponível agora. Tente de novo em alguns minutos. ' +
+  'A Pantera está indisponível agora. Tente de novo em alguns minutos. ' +
   'Se for urgente, procure um veterinário.';
 
 export const RESPOSTA_RECUSADA =

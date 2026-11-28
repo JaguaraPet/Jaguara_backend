@@ -12,7 +12,7 @@ import {
   Janela,
   Ocupacao,
 } from '../dominio/disponibilidade';
-import { DIAS } from '../dominio/horarios';
+import { DIAS, duracao, MINUTOS_DIA, viraODia } from '../dominio/horarios';
 
 export type StatusSolicitacao =
   'PENDENTE' | 'ACEITA' | 'RECUSADA' | 'CANCELADA' | 'CONCLUIDA' | 'ENCERRADA';
@@ -230,23 +230,37 @@ export class SolicitacoesService {
     duracaoMinutos: number,
     data: string,
   ) {
-    const dia = DIAS[diaDaSemana(data)];
+    const indice = diaDaSemana(data);
+    const dia = DIAS[indice];
+    const diaAnterior = DIAS[(indice + 6) % 7];
+    // Os do dia e os do dia anterior, porque um plantão de ontem continua na madrugada de hoje.
     const horarios = await this.prisma.horarioAtuacao.findMany({
       where: {
-        diaSemana: dia,
+        diaSemana: { in: [dia, diaAnterior] },
         OR: [
           { funcionario: { empresaId, ativo: true } },
           { recurso: { empresaId, ativo: true } },
         ],
       },
     });
-    const janelas: Janela[] = horarios.map((h) => ({
-      donoId: (h.funcionarioId ?? h.recursoId)!,
-      inicioMin: minutosDoDia(h.horaInicio),
-      fimMin: minutosDoDia(h.horaFim),
-    }));
+    const janelas: Janela[] = horarios.flatMap((h) => {
+      const inicio = minutosDoDia(h.horaInicio);
+      const fim = minutosDoDia(h.horaFim);
+      const donoId = (h.funcionarioId ?? h.recursoId)!;
+      if (h.diaSemana === dia) {
+        return [
+          { donoId, inicioMin: inicio, fimMin: inicio + duracao(inicio, fim) },
+        ];
+      }
+      return viraODia(inicio, fim)
+        ? [{ donoId, inicioMin: inicio - MINUTOS_DIA, fimMin: fim }]
+        : [];
+    });
     const inicioDia = inicioDoDiaBrasilia(data);
-    const fimDia = new Date(inicioDia.getTime() + 86_400_000);
+    // Até o fim do último serviço que pode começar no dia (um plantão atravessa a meia-noite).
+    const fimDia = new Date(
+      inicioDia.getTime() + 86_400_000 + duracaoMinutos * 60_000,
+    );
     const agendamentos = await this.prisma.agendamento.findMany({
       where: {
         status: 'AGENDADO',

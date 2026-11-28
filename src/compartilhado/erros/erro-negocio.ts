@@ -87,7 +87,7 @@ export const Erros = {
       HttpStatus.PAYMENT_REQUIRED,
       'RN25_ASSINATURA_PANTERA',
       'Recurso do plano PANTERA',
-      'Assine o PANTERA para conversar com o assistente virtual.',
+      'Assine o PANTERA para conversar com a Pantera, a assistente virtual.',
     ),
   gatewayIndisponivel: () =>
     new ErroNegocio(
@@ -100,7 +100,7 @@ export const Erros = {
     new ErroNegocio(
       HttpStatus.TOO_MANY_REQUESTS,
       'ASSISTENTE_LIMITE_DIARIO',
-      'Limite diário do assistente atingido',
-      `O assistente responde até ${limite} mensagens por dia. Volte amanhã.`,
+      'Limite diário da Pantera atingido',
+      `A Pantera responde até ${limite} mensagens por dia. Volte amanhã.`,
     ),
 };

@@ -84,4 +84,31 @@ describe('disponibilidade (RN40, RN29)', () => {
       '2026-11-23T20:00:00.000Z',
     ]);
   });
+
+  it('UC-24 FA7: plantão oferece a noite no dia dele e a madrugada no dia seguinte', () => {
+    const base = { duracaoMinutos: 60, ocupacoes: [], agora };
+    // Plantão de segunda das 22h às 2h: na segunda, 22:00 a 01:00 (o de 23:30 termina 00:30).
+    const segunda = horariosDisponiveis({
+      ...base,
+      data,
+      janelas: [{ donoId: 'vet', inicioMin: 22 * 60, fimMin: 26 * 60 }],
+    });
+    expect(segunda.map((d) => d.toISOString())).toEqual([
+      '2026-11-24T01:00:00.000Z',
+      '2026-11-24T01:30:00.000Z',
+      '2026-11-24T02:00:00.000Z',
+      '2026-11-24T02:30:00.000Z',
+    ]);
+    // Na terça, a parte da madrugada: 00:00 a 01:00.
+    const terca = horariosDisponiveis({
+      ...base,
+      data: '2026-11-24',
+      janelas: [{ donoId: 'vet', inicioMin: -2 * 60, fimMin: 2 * 60 }],
+    });
+    expect(terca.map((d) => d.toISOString())).toEqual([
+      '2026-11-24T03:00:00.000Z',
+      '2026-11-24T03:30:00.000Z',
+      '2026-11-24T04:00:00.000Z',
+    ]);
+  });
 });

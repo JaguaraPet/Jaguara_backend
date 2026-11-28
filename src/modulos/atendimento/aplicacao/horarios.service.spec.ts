@@ -3,10 +3,13 @@ import { ErroNegocio } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import {
   caiNoHorario,
+  duracao,
   hora,
   horaValida,
   minutos,
   sobrepoe,
+  sobrepoeNaSemana,
+  viraODia,
 } from '../dominio/horarios';
 import { HorariosService } from './horarios.service';
 
@@ -59,6 +62,67 @@ describe('horários (domínio)', () => {
     expect(caiNoHorario(new Date('2026-11-30T02:30:00Z'), segunda8a12)).toBe(
       false,
     );
+  });
+
+  it('UC-24 FA7: plantão vira a noite e termina no dia seguinte; fim igual ao início é 24 horas', () => {
+    expect(viraODia(22 * 60, 8 * 60)).toBe(true);
+    expect(viraODia(8 * 60, 18 * 60)).toBe(false);
+    expect(duracao(22 * 60, 8 * 60)).toBe(10 * 60);
+    expect(duracao(8 * 60, 8 * 60)).toBe(24 * 60);
+    const segunda22a8 = {
+      diaSemana: 'SEGUNDA' as const,
+      inicio: 22 * 60,
+      fim: 8 * 60,
+    };
+    // Terça 03:00 em Brasília (06:00 UTC) ainda é o plantão de segunda.
+    expect(caiNoHorario(new Date('2026-12-01T06:00:00Z'), segunda22a8)).toBe(
+      true,
+    );
+    // Terça 09:00 já passou do fim.
+    expect(caiNoHorario(new Date('2026-12-01T12:00:00Z'), segunda22a8)).toBe(
+      false,
+    );
+    // Domingo 22h às 8h entra na segunda: segunda 02:00 em Brasília (05:00 UTC) conta.
+    expect(
+      caiNoHorario(new Date('2026-11-30T05:00:00Z'), {
+        ...segunda22a8,
+        diaSemana: 'DOMINGO',
+      }),
+    ).toBe(true);
+  });
+
+  it('RN29: plantão se cruza com o horário da manhã seguinte, inclusive de domingo para segunda', () => {
+    const plantao = {
+      diaSemana: 'SEGUNDA' as const,
+      inicio: 22 * 60,
+      fim: 8 * 60,
+    };
+    expect(
+      sobrepoeNaSemana(plantao, {
+        diaSemana: 'TERCA',
+        inicio: 7 * 60,
+        fim: 12 * 60,
+      }),
+    ).toBe(true);
+    expect(
+      sobrepoeNaSemana(plantao, {
+        diaSemana: 'TERCA',
+        inicio: 8 * 60,
+        fim: 12 * 60,
+      }),
+    ).toBe(false);
+    expect(
+      sobrepoeNaSemana(
+        { ...plantao, diaSemana: 'DOMINGO' },
+        { diaSemana: 'SEGUNDA', inicio: 6 * 60, fim: 9 * 60 },
+      ),
+    ).toBe(true);
+    expect(
+      sobrepoeNaSemana(
+        { diaSemana: 'SEGUNDA', inicio: 8 * 60, fim: 8 * 60 },
+        { diaSemana: 'TERCA', inicio: 7 * 60, fim: 9 * 60 },
+      ),
+    ).toBe(true);
   });
 });
 
@@ -130,7 +194,7 @@ describe('HorariosService', () => {
     });
   });
 
-  it('deve recusar sobreposição, dono inválido e intervalo invertido', async () => {
+  it('deve recusar sobreposição, dono inválido, hora inválida e sem dono', async () => {
     prisma.horarioAtuacao.findMany.mockResolvedValueOnce([horario]);
     expect(
       await codigo(
@@ -141,6 +205,7 @@ describe('HorariosService', () => {
         ),
       ),
     ).toBe('HORARIO_SOBREPOSTO');
+    // 13h às 12h não é mais erro: é um plantão de 23 horas (UC-24 FA7).
     expect(
       await codigo(
         servico.criar(
@@ -149,10 +214,19 @@ describe('HorariosService', () => {
           novo({ horaInicio: '13:00', recursoId: 'r1' }),
         ),
       ),
-    ).toBe('DADOS_INVALIDOS');
+    ).toBe('SEM_ERRO');
     expect(await codigo(servico.criar(empresa, 'e1', novo({})))).toBe(
       'DADOS_INVALIDOS',
     );
+    expect(
+      await codigo(
+        servico.criar(
+          empresa,
+          'e1',
+          novo({ horaFim: '24:00', funcionarioId: 'f1' }),
+        ),
+      ),
+    ).toBe('DADOS_INVALIDOS');
     prisma.recurso.findUnique.mockResolvedValueOnce({
       empresaId: 'e9',
       ativo: true,
@@ -189,17 +263,34 @@ describe('HorariosService', () => {
       funcionarioId: 'f1',
     });
     expect(prisma.horarioAtuacao.findMany).toHaveBeenCalledWith({
-      where: { diaSemana: 'TERCA', funcionarioId: 'f1', id: { not: 'h1' } },
+      where: { funcionarioId: 'f1', id: { not: 'h1' } },
     });
+  });
+
+  it('UC-24 FA7: deve aceitar plantão e recusar o que invade o horário da manhã seguinte', async () => {
+    expect(
+      await servico.alterar(empresa, 'h1', {
+        diaSemana: 'DOMINGO',
+        horaInicio: '22:00',
+        horaFim: '07:00',
+      }),
+    ).toMatchObject({ horaInicio: '22:00', horaFim: '07:00' });
+    // O horário das 8h às 12h de segunda (h1) não conta, porque é ele que muda.
+    prisma.horarioAtuacao.findMany.mockResolvedValueOnce([horario]);
     expect(
       await codigo(
-        servico.alterar(empresa, 'h1', {
-          diaSemana: 'TERCA',
-          horaInicio: '13:00',
-          horaFim: '09:00',
-        }),
+        servico.criar(
+          empresa,
+          'e1',
+          novo({
+            diaSemana: 'DOMINGO',
+            horaInicio: '22:00',
+            horaFim: '09:00',
+            funcionarioId: 'f1',
+          }),
+        ),
       ),
-    ).toBe('DADOS_INVALIDOS');
+    ).toBe('HORARIO_SOBREPOSTO');
   });
 
   it('UC-24 FA9: deve contar os agendamentos futuros que caem no horário', async () => {

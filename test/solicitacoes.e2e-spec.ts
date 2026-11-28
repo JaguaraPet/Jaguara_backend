@@ -172,4 +172,21 @@ describe('UC-40 · Horários disponíveis e solicitação de agendamento (API)',
       .send({ servicoId, petId: outro.id, dataHoraDesejada: as15h })
       .expect(403);
   });
+
+  it('UC-24 FA7: deve oferecer a madrugada do plantão de domingo na segunda', async () => {
+    await prisma.horarioAtuacao.create({
+      data: {
+        diaSemana: 'DOMINGO',
+        horaInicio: new Date('1970-01-01T22:00:00Z'),
+        horaFim: new Date('1970-01-01T02:00:00Z'),
+        funcionarioId: profissionalId,
+      },
+    });
+    const livres = await horarios();
+    expect(livres).toContain(new Date(`${dia}T00:00:00-03:00`).toISOString());
+    expect(livres).toContain(new Date(`${dia}T01:00:00-03:00`).toISOString());
+    expect(livres).not.toContain(
+      new Date(`${dia}T01:30:00-03:00`).toISOString(),
+    );
+  });
 });
