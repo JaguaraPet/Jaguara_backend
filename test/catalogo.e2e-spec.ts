@@ -170,4 +170,67 @@ describe('UC-38 · Catálogo de serviços e recursos (API)', () => {
       http().get(`/v1/empresas/${outraId}/recursos`),
     ).expect(200);
   });
+
+  it('CT-38-03: deve recusar excluir serviço com agendamento futuro e, depois de cancelado, tirá-lo do catálogo sem perder o histórico (UC-38 FA2)', async () => {
+    await com(tokenEmpresa, http().delete(`/v1/servicos/${servicoId}`)).expect(
+      409,
+    );
+    await prisma.agendamento.updateMany({
+      where: { servicoId },
+      data: { status: 'CANCELADO' },
+    });
+    await com(tokenOutra, http().delete(`/v1/servicos/${servicoId}`)).expect(
+      403,
+    );
+    await com(tokenEmpresa, http().delete(`/v1/servicos/${servicoId}`)).expect(
+      204,
+    );
+    const catalogo = await com(
+      tokenEmpresa,
+      http().get(`/v1/empresas/${empresaId}/servicos`),
+    ).expect(200);
+    expect(
+      (catalogo.body as { id: string }[]).some((s) => s.id === servicoId),
+    ).toBe(false);
+    expect(await prisma.agendamento.count({ where: { servicoId } })).toBe(1);
+    await com(tokenEmpresa, http().delete(`/v1/servicos/${servicoId}`)).expect(
+      404,
+    );
+  });
+
+  it('deve apagar de vez o serviço e o recurso que nunca foram usados, com os horários do recurso', async () => {
+    const novo = await com(
+      tokenEmpresa,
+      http().post(`/v1/empresas/${empresaId}/servicos`),
+    )
+      .send({ ...banho, nome: 'Tosa' })
+      .expect(201);
+    const id = (novo.body as { id: string }).id;
+    await com(tokenEmpresa, http().delete(`/v1/servicos/${id}`)).expect(204);
+    expect(await prisma.servico.count({ where: { id } })).toBe(0);
+
+    const sala = await com(
+      tokenEmpresa,
+      http().post(`/v1/empresas/${empresaId}/recursos`),
+    )
+      .send({ nome: 'Sala 3', tipo: 'SALA' })
+      .expect(201);
+    const recursoId = (sala.body as { id: string }).id;
+    await com(
+      tokenEmpresa,
+      http().post(`/v1/empresas/${empresaId}/horarios-atuacao`),
+    )
+      .send({
+        recursoId,
+        diaSemana: 'SEGUNDA',
+        horaInicio: '08:00',
+        horaFim: '12:00',
+      })
+      .expect(201);
+    await com(tokenEmpresa, http().delete(`/v1/recursos/${recursoId}`)).expect(
+      204,
+    );
+    expect(await prisma.recurso.count({ where: { id: recursoId } })).toBe(0);
+    expect(await prisma.horarioAtuacao.count({ where: { recursoId } })).toBe(0);
+  });
 });
