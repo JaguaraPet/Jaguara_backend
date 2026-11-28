@@ -109,4 +109,35 @@ describe('UC-36 · Exames do pet (API)', () => {
       }),
     ).expect(422);
   });
+
+  it('CT-36-03: deve alterar o exame, negar à empresa sem escopo e excluir do histórico', async () => {
+    const lista = await como(
+      tokenAna,
+      http().get(`/v1/pets/${petId}/exames`),
+    ).expect(200);
+    const exameId = (lista.body as { id: string }[])[0].id;
+    const alterado = await como(
+      tokenAna,
+      http().put(`/v1/exames/${exameId}`).send({
+        tipoExame: 'Hemograma completo',
+        dataRealizacao: '2026-11-09',
+        resultado: 'Plaquetas um pouco baixas',
+      }),
+    ).expect(200);
+    expect(alterado.body).toMatchObject({
+      dataRealizacao: '2026-11-09',
+      resultado: 'Plaquetas um pouco baixas',
+      temArquivo: false,
+    });
+    await como(tokenClinica, http().delete(`/v1/exames/${exameId}`)).expect(
+      403,
+    );
+    await como(tokenAna, http().delete(`/v1/exames/${exameId}`)).expect(204);
+    const depois = await como(
+      tokenAna,
+      http().get(`/v1/pets/${petId}/exames`),
+    ).expect(200);
+    expect(depois.body).toEqual([]);
+    await como(tokenAna, http().delete(`/v1/exames/${exameId}`)).expect(404);
+  });
 });

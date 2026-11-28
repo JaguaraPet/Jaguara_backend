@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Jaguara API
-  version: 1.76.0
+  version: 1.77.0
   summary: API REST da plataforma Jaguara (tutores e empresas Enterprise).
   description: |
     Contrato da API do Jaguara (tarefa JAG-68). Os recursos seguem o modelo de classes
@@ -1057,6 +1057,42 @@ paths:
         '403': { $ref: '#/components/responses/SemPermissao' }
         '404': { $ref: '#/components/responses/NaoEncontrado' }
         '422': { $ref: '#/components/responses/Validacao' }
+  /exames/{exameId}:
+    parameters:
+      - in: path
+        name: exameId
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Saúde]
+      summary: Alterar exame (UC-36)
+      description: >-
+        Substitui os dados do exame, com as regras do registro: data não futura e laudo do próprio
+        pet. A empresa precisa dos escopos EXAMES e EDICAO_CLINICA (RN15, RN30).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExameEntrada' }
+      responses:
+        '200':
+          description: Exame alterado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Exame' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+    delete:
+      tags: [Saúde]
+      summary: Excluir exame do histórico (UC-36)
+      description: >-
+        O registro clínico fica invalidado, não apagado, e sai do histórico; o documento do laudo
+        continua nos documentos do pet.
+      responses:
+        '204': { description: Exame excluído do histórico. }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /pets/{petId}/alergias:
     parameters:
       - $ref: '#/components/parameters/PetId'
@@ -5179,6 +5215,7 @@ components:
               items:
                 type: object
                 properties:
+                  id: { type: string, format: uuid, description: "Para alterar ou excluir por /exames/{exameId}." }
                   tipoExame: { type: string }
                   dataRealizacao: { type: string, format: date }
                   resultado: { type: string }
@@ -5196,6 +5233,7 @@ components:
               items:
                 type: object
                 properties:
+                  id: { type: string, format: uuid, description: "Para alterar ou excluir por /alergias/{alergiaId}." }
                   tipo: { type: string }
                   descricao: { type: string }
                   gravidade: { type: string }

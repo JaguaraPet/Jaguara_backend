@@ -18,6 +18,15 @@ export interface Exame {
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
+export interface DadosExame {
+  tipoExame: string;
+  dataRealizacao: string;
+  laboratorio?: string;
+  resultado?: string;
+  documentoId?: string;
+  observacoes?: string;
+}
+
 /** Exames do pet (UC-36): registro e histórico clínico. */
 @Injectable()
 export class ExamesService {
@@ -60,35 +69,10 @@ export class ExamesService {
   async registrar(
     usuario: UsuarioAutenticado,
     petId: string,
-    dados: {
-      tipoExame: string;
-      dataRealizacao: string;
-      laboratorio?: string;
-      resultado?: string;
-      documentoId?: string;
-      observacoes?: string;
-    },
+    dados: DadosExame,
   ): Promise<Exame> {
     await this.politica.garantir(usuario, petId, 'EXAMES', 'editar');
-    if (dados.dataRealizacao > hojeBrasilia()) {
-      throw Erros.dadosInvalidos(
-        'dataRealizacao',
-        'A data do exame não pode ser futura.',
-      );
-    }
-    let arquivo: { id: string; arquivoUrl: string } | null = null;
-    if (dados.documentoId) {
-      arquivo = await this.prisma.documentoPet.findFirst({
-        where: { id: dados.documentoId, petId },
-        select: { id: true, arquivoUrl: true },
-      });
-      if (!arquivo) {
-        throw Erros.dadosInvalidos(
-          'documentoId',
-          'Escolha um documento deste pet como laudo.',
-        );
-      }
-    }
+    const arquivo = await this.validar(petId, dados);
     const criado = await this.prisma.registroClinico.create({
       data: {
         petId,
@@ -112,6 +96,86 @@ export class ExamesService {
       ...this.resposta({ ...criado.exame!, registroClinico: criado }),
       documentoId: arquivo?.id,
     };
+  }
+
+  /**
+   * UC-36: corrige os dados do exame, com as mesmas regras do registro. A empresa precisa dos
+   * escopos EXAMES e EDICAO_CLINICA (RN15, RN30).
+   */
+  async alterar(
+    usuario: UsuarioAutenticado,
+    exameId: string,
+    dados: DadosExame,
+  ): Promise<Exame> {
+    const atual = await this.buscar(exameId);
+    await this.politica.garantir(usuario, atual.petId, 'EXAMES', 'editar');
+    const arquivo = await this.validar(atual.petId, dados);
+    const alterado = await this.prisma.registroClinico.update({
+      where: { id: exameId },
+      data: {
+        observacoes: dados.observacoes?.trim() || null,
+        exame: {
+          update: {
+            tipoExame: dados.tipoExame.trim(),
+            dataRealizacao: new Date(dados.dataRealizacao),
+            laboratorio: dados.laboratorio?.trim() || null,
+            resultado: dados.resultado?.trim() || null,
+            arquivoResultadoUrl: arquivo?.arquivoUrl ?? null,
+          },
+        },
+      },
+      include: { exame: true },
+    });
+    return {
+      ...this.resposta({ ...alterado.exame!, registroClinico: alterado }),
+      documentoId: arquivo?.id,
+    };
+  }
+
+  /**
+   * UC-36: tira o exame do histórico. O registro clínico fica invalidado, não apagado, e o
+   * documento do laudo continua nos documentos do pet.
+   */
+  async excluir(usuario: UsuarioAutenticado, exameId: string): Promise<void> {
+    const atual = await this.buscar(exameId);
+    await this.politica.garantir(usuario, atual.petId, 'EXAMES', 'editar');
+    await this.prisma.registroClinico.update({
+      where: { id: exameId },
+      data: { valido: false },
+    });
+  }
+
+  private async buscar(exameId: string) {
+    const registro = await this.prisma.registroClinico.findFirst({
+      where: { id: exameId, valido: true, exame: { isNot: null } },
+      select: { id: true, petId: true },
+    });
+    if (!registro) throw Erros.naoEncontrado('Exame não encontrado');
+    return registro;
+  }
+
+  private async validar(
+    petId: string,
+    dados: DadosExame,
+  ): Promise<{ id: string; arquivoUrl: string } | null> {
+    if (dados.dataRealizacao > hojeBrasilia()) {
+      throw Erros.dadosInvalidos(
+        'dataRealizacao',
+        'A data do exame não pode ser futura.',
+      );
+    }
+    if (!dados.documentoId) return null;
+    const arquivo = await this.prisma.documentoPet.findFirst({
+      where: { id: dados.documentoId, petId },
+      select: { id: true, arquivoUrl: true },
+    });
+    if (!arquivo) {
+      throw Erros.dadosInvalidos(
+        'documentoId',
+        'Escolha um documento deste pet como laudo.',
+      );
+    }
+    return arquivo;
   }
 
   private resposta(e: {
