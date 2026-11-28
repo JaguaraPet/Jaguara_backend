@@ -70,6 +70,8 @@ export const esquemaAmbiente = z.object({
     z.string().optional(),
   ),
   /** Aplicação de marketplace do Mercado Pago (OAuth): com elas, o pagamento cai na conta da empresa. */
+  /** Endereço do site (página do pet perdido). Sem ele, o primeiro URL_WEB sem o "app.". */
+  URL_SITE: z.string().optional(),
   MP_CLIENT_ID: z.string().optional(),
   MP_CLIENT_SECRET: z.string().optional(),
   /** Taxa da plataforma sobre cada pagamento pelo app, em %. */
