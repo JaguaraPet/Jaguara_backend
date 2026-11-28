@@ -254,6 +254,12 @@ export async function criarClinicaDemonstracao(
       preco: '220.00',
       duracao: 40,
     },
+    banho: {
+      nome: 'Banho terapêutico',
+      categoria: CategoriaServico.BANHO_TOSA,
+      preco: '80.00',
+      duracao: 60,
+    },
   } as const;
   type ChaveServico = keyof typeof servicos;
   const idServico = {} as Record<
@@ -387,6 +393,17 @@ export async function criarClinicaDemonstracao(
     ).id;
   const anos = (n: number, meses = 0) =>
     dataBrasilia(agora, -Math.round(n * 365 + meses * 30));
+  // O Bento faz aniversário no dia da demonstração: o cartão de parabéns aparece no app.
+  const aniversario = (n: number) => {
+    const hoje = dataBrasilia(agora, 0);
+    return new Date(
+      Date.UTC(
+        hoje.getUTCFullYear() - n,
+        hoje.getUTCMonth(),
+        hoje.getUTCDate(),
+      ),
+    );
+  };
   const tutores = [
     {
       chave: 'marina',
@@ -399,7 +416,7 @@ export async function criarClinicaDemonstracao(
           especie: 'Cachorro',
           raca: 'Lulu da Pomerânia',
           sexo: Sexo.MACHO,
-          nasc: anos(4, 2),
+          nasc: aniversario(4),
           peso: '4.2',
           cor: 'Preto',
           foto: 'bento.jpg' as const,
@@ -1011,6 +1028,20 @@ export async function criarClinicaDemonstracao(
       });
     }
   }
+
+  // Um banho de dois meses atrás: a tela Hoje do app lembra "faz 2 meses do último banho".
+  const banhoAntigo = emBrasilia(agora, -62, '10:00');
+  await db.agendamento.create({
+    data: {
+      dataHoraInicio: banhoAntigo,
+      dataHoraFim: new Date(banhoAntigo.getTime() + 60 * 60_000),
+      precoContratado: idServico.banho.preco,
+      status: StatusAgendamento.REALIZADO,
+      criadoEm: emBrasilia(agora, -65, '12:00'),
+      servicoId: idServico.banho.id,
+      petId: pet['Bento'],
+    },
+  });
 
   // Pedidos de agendamento esperando resposta da clínica
   const pedidos: {

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
@@ -20,6 +21,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -114,6 +116,12 @@ export class DoseDto {
 
 /** Criador de rotinas, rotina do dia e doses dadas (app do tutor). */
 @SomenteTutor()
+export class CuidadorHojeDto {
+  @IsOptional()
+  @IsUUID()
+  tutorId?: string;
+}
+
 @Controller()
 export class RotinasController {
   constructor(
@@ -131,6 +139,17 @@ export class RotinasController {
   @Get('tutor/hoje')
   hoje(@UsuarioAtual() usuario: UsuarioAutenticado) {
     return this.hojeTutor.hoje(usuario);
+  }
+
+  /** "Quem cuida hoje": sem tutorId, o próprio tutor fica com o dia. */
+  @Autenticado()
+  @Put('pets/:petId/cuidador-hoje')
+  definirCuidador(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('petId', ParseUUIDPipe) petId: string,
+    @Body() dto: CuidadorHojeDto,
+  ) {
+    return this.hojeTutor.definirCuidador(usuario, petId, dto.tutorId);
   }
 
   @Autenticado()
