@@ -61,7 +61,11 @@ export class CatalogoService {
     await this.garantirEmpresa(empresaId);
     const daEmpresa = usuario.empresaId === empresaId;
     const servicos = await this.prisma.servico.findMany({
-      where: { empresaId, ...(daEmpresa ? {} : { ativo: true }) },
+      where: {
+        empresaId,
+        excluidoEm: null,
+        ...(daEmpresa ? {} : { ativo: true }),
+      },
       orderBy: [{ categoria: 'asc' }, { nome: 'asc' }],
     });
     return servicos.map((s) => this.servico(s));
@@ -96,7 +100,8 @@ export class CatalogoService {
     const atual = await this.prisma.servico.findUnique({
       where: { id: servicoId },
     });
-    if (!atual) throw Erros.naoEncontrado('Serviço não encontrado');
+    if (!atual || atual.excluidoEm)
+      throw Erros.naoEncontrado('Serviço não encontrado');
     garantirMesmaEmpresa(usuario, atual.empresaId);
     const alterado = await this.prisma.servico.update({
       where: { id: servicoId },
@@ -118,7 +123,7 @@ export class CatalogoService {
   ): Promise<Recurso[]> {
     garantirMesmaEmpresa(usuario, empresaId);
     const recursos = await this.prisma.recurso.findMany({
-      where: { empresaId },
+      where: { empresaId, excluidoEm: null },
       orderBy: [{ tipo: 'asc' }, { nome: 'asc' }],
     });
     return recursos.map((r) => this.recurso(r));
@@ -149,7 +154,8 @@ export class CatalogoService {
     const atual = await this.prisma.recurso.findUnique({
       where: { id: recursoId },
     });
-    if (!atual) throw Erros.naoEncontrado('Recurso não encontrado');
+    if (!atual || atual.excluidoEm)
+      throw Erros.naoEncontrado('Recurso não encontrado');
     garantirMesmaEmpresa(usuario, atual.empresaId);
     const alterado = await this.prisma.recurso.update({
       where: { id: recursoId },
@@ -160,6 +166,97 @@ export class CatalogoService {
       },
     });
     return this.recurso(alterado);
+  }
+
+  /**
+   * UC-38 FA2: exclui o serviço. Com agendamento futuro ou pedido em aberto, recusa (a empresa
+   * remarca, cancela ou só desativa). Sem nenhum histórico, apaga; com histórico, tira do
+   * catálogo e mantém os agendamentos e atendimentos antigos.
+   */
+  async excluirServico(
+    usuario: UsuarioAutenticado,
+    servicoId: string,
+  ): Promise<void> {
+    const atual = await this.prisma.servico.findUnique({
+      where: { id: servicoId },
+    });
+    if (!atual || atual.excluidoEm)
+      throw Erros.naoEncontrado('Serviço não encontrado');
+    garantirMesmaEmpresa(usuario, atual.empresaId);
+    const agora = new Date();
+    const [futuros, pedidos] = await Promise.all([
+      this.prisma.agendamento.count({
+        where: {
+          servicoId,
+          status: 'AGENDADO',
+          dataHoraInicio: { gte: agora },
+        },
+      }),
+      this.prisma.solicitacaoServico.count({
+        where: { servicoId, status: 'PENDENTE' },
+      }),
+    ]);
+    if (futuros + pedidos > 0) {
+      throw Erros.conflito(
+        'SERVICO_EM_USO',
+        'Este serviço tem agendamentos ou pedidos em aberto. Remarque ou cancele antes de excluir, ou só desative.',
+      );
+    }
+    const [agendamentos, itens, solicitacoes] = await Promise.all([
+      this.prisma.agendamento.count({ where: { servicoId } }),
+      this.prisma.itemAtendimento.count({ where: { servicoId } }),
+      this.prisma.solicitacaoServico.count({ where: { servicoId } }),
+    ]);
+    if (agendamentos + itens + solicitacoes === 0) {
+      await this.prisma.servico.delete({ where: { id: servicoId } });
+      return;
+    }
+    await this.prisma.servico.update({
+      where: { id: servicoId },
+      data: { ativo: false, excluidoEm: agora },
+    });
+  }
+
+  /**
+   * UC-38 FA2 para salas e equipamentos: recusa com agendamento futuro; sem histórico, apaga;
+   * com histórico, tira da lista. Os horários de disponibilidade saem junto.
+   */
+  async excluirRecurso(
+    usuario: UsuarioAutenticado,
+    recursoId: string,
+  ): Promise<void> {
+    const atual = await this.prisma.recurso.findUnique({
+      where: { id: recursoId },
+    });
+    if (!atual || atual.excluidoEm)
+      throw Erros.naoEncontrado('Recurso não encontrado');
+    garantirMesmaEmpresa(usuario, atual.empresaId);
+    const agora = new Date();
+    const futuros = await this.prisma.agendamento.count({
+      where: {
+        recursoId,
+        status: 'AGENDADO',
+        dataHoraInicio: { gte: agora },
+      },
+    });
+    if (futuros > 0) {
+      throw Erros.conflito(
+        'RECURSO_EM_USO',
+        'Esta sala ou equipamento tem agendamentos futuros. Remarque ou cancele antes de excluir, ou só desative.',
+      );
+    }
+    const historico = await this.prisma.agendamento.count({
+      where: { recursoId },
+    });
+    await this.prisma.$transaction([
+      this.prisma.horarioAtuacao.deleteMany({ where: { recursoId } }),
+      historico === 0
+        ? this.prisma.recurso.delete({ where: { id: recursoId } })
+        : this.prisma.recurso.update({
+            where: { id: recursoId },
+            data: { ativo: false, excluidoEm: agora },
+          }),
+    ]);
   }
 
   private async garantirEmpresa(empresaId: string) {

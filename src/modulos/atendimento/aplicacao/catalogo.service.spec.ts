@@ -93,17 +93,30 @@ describe('CatalogoService', () => {
         }),
       },
     };
+    prisma.agendamento = { count: jest.fn().mockResolvedValue(0) };
+    prisma.solicitacaoServico = { count: jest.fn().mockResolvedValue(0) };
+    prisma.itemAtendimento = { count: jest.fn().mockResolvedValue(0) };
+    prisma.horarioAtuacao = {
+      deleteMany: jest.fn().mockReturnValue('apagar-horarios'),
+    };
+    prisma.servico.delete = jest.fn().mockResolvedValue(servicoBanco);
+    prisma.recurso.delete = jest.fn().mockReturnValue('apagar-recurso');
+    (prisma as unknown as { $transaction: jest.Mock }).$transaction = jest
+      .fn()
+      .mockResolvedValue([]);
     servico = new CatalogoService(prisma as unknown as PrismaService);
   });
 
   it('deve mostrar ao tutor só serviços ativos e à empresa o catálogo completo', async () => {
     await servico.listarServicos(tutor, 'e1');
     expect(prisma.servico.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { empresaId: 'e1', ativo: true } }),
+      expect.objectContaining({
+        where: { empresaId: 'e1', excluidoEm: null, ativo: true },
+      }),
     );
     const lista = await servico.listarServicos(empresa, 'e1');
     expect(prisma.servico.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { empresaId: 'e1' } }),
+      expect.objectContaining({ where: { empresaId: 'e1', excluidoEm: null } }),
     );
     expect(lista[0].preco).toBe(60);
   });
@@ -156,5 +169,72 @@ describe('CatalogoService', () => {
         servico.alterarRecurso(empresa, 'r9', { nome: 'X', tipo: 'SALA' }),
       ),
     ).toBe('NAO_ENCONTRADO');
+  });
+
+  describe('UC-38 FA2: excluir', () => {
+    it('deve apagar o serviço que nunca foi usado', async () => {
+      await servico.excluirServico(empresa, 's1');
+      expect(prisma.servico.delete).toHaveBeenCalledWith({
+        where: { id: 's1' },
+      });
+    });
+
+    it('deve só tirar do catálogo o serviço com histórico, mantendo os atendimentos antigos', async () => {
+      prisma.agendamento.count
+        .mockResolvedValueOnce(0) // agendamentos futuros
+        .mockResolvedValueOnce(4); // histórico
+      await servico.excluirServico(empresa, 's1');
+      expect(prisma.servico.delete).not.toHaveBeenCalled();
+      expect(prisma.servico.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { ativo: false, excluidoEm: expect.any(Date) as Date },
+      });
+    });
+
+    it('deve recusar a exclusão com agendamento futuro ou pedido em aberto', async () => {
+      prisma.solicitacaoServico.count.mockResolvedValueOnce(1);
+      expect(await codigo(servico.excluirServico(empresa, 's1'))).toBe(
+        'SERVICO_EM_USO',
+      );
+      prisma.agendamento.count.mockResolvedValueOnce(2);
+      expect(await codigo(servico.excluirRecurso(empresa, 'r1'))).toBe(
+        'RECURSO_EM_USO',
+      );
+    });
+
+    it('deve tirar os horários junto com o recurso e só arquivar o que tem histórico', async () => {
+      prisma.recurso.update.mockReturnValue('arquivar-recurso');
+      await servico.excluirRecurso(empresa, 'r1');
+      expect(prisma.$transaction).toHaveBeenLastCalledWith([
+        'apagar-horarios',
+        'apagar-recurso',
+      ]);
+      prisma.agendamento.count
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(3);
+      await servico.excluirRecurso(empresa, 'r1');
+      expect(prisma.$transaction).toHaveBeenLastCalledWith([
+        'apagar-horarios',
+        'arquivar-recurso',
+      ]);
+    });
+
+    it('não deve excluir item de outra empresa nem o que já foi excluído', async () => {
+      prisma.servico.findUnique.mockResolvedValue({
+        ...servicoBanco,
+        empresaId: 'e2',
+      });
+      expect(await codigo(servico.excluirServico(empresa, 's1'))).toBe(
+        'SEM_PERMISSAO',
+      );
+      prisma.recurso.findUnique.mockResolvedValue({
+        id: 'r1',
+        empresaId: 'e1',
+        excluidoEm: new Date(),
+      });
+      expect(await codigo(servico.excluirRecurso(empresa, 'r1'))).toBe(
+        'NAO_ENCONTRADO',
+      );
+    });
   });
 });

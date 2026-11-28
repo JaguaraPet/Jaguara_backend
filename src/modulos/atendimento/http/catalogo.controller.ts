@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -143,6 +145,24 @@ export class CatalogoController {
     return this.catalogo.alterarServico(usuario, servicoId, dto);
   }
 
+  /** UC-38 FA2: exclui o serviço, ou só o tira do catálogo se ele já tem histórico. */
+  @SomenteEnterprise()
+  @Permissoes('servico:editar')
+  @Auditar({
+    acao: 'SERVICO_EXCLUIDO',
+    entidade: 'Servico',
+    nivel: 'INFO',
+    parametro: 'servicoId',
+  })
+  @Delete('servicos/:servicoId')
+  @HttpCode(204)
+  async excluirServico(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('servicoId', ParseUUIDPipe) servicoId: string,
+  ): Promise<void> {
+    await this.catalogo.excluirServico(usuario, servicoId);
+  }
+
   @SomenteEnterprise()
   @Permissoes('servico:ler')
   @Get('empresas/:empresaId/recursos')
@@ -173,5 +193,23 @@ export class CatalogoController {
     @Body() dto: RecursoEntradaDto,
   ): Promise<Recurso> {
     return this.catalogo.alterarRecurso(usuario, recursoId, dto);
+  }
+
+  /** UC-38 FA2 para salas e equipamentos, com os horários de disponibilidade junto. */
+  @SomenteEnterprise()
+  @Permissoes('recurso:editar')
+  @Auditar({
+    acao: 'RECURSO_EXCLUIDO',
+    entidade: 'Recurso',
+    nivel: 'INFO',
+    parametro: 'recursoId',
+  })
+  @Delete('recursos/:recursoId')
+  @HttpCode(204)
+  async excluirRecurso(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('recursoId', ParseUUIDPipe) recursoId: string,
+  ): Promise<void> {
+    await this.catalogo.excluirRecurso(usuario, recursoId);
   }
 }
