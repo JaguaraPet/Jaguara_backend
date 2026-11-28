@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -126,6 +127,11 @@ export class AlteracaoWebhookDto {
   ativo?: boolean;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  url?: string;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   eventos?: string[];
@@ -170,6 +176,20 @@ export class IntegracoesController {
     return this.integracoes.alterarIntegracao(id, dto);
   }
 
+  @Auditar({
+    acao: 'INTEGRACAO_EXCLUIDA',
+    entidade: 'Integracao',
+    nivel: 'CRITICO',
+    parametro: 'integracaoId',
+  })
+  @Delete('integracoes/:integracaoId')
+  @HttpCode(204)
+  async excluirIntegracao(
+    @Param('integracaoId', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.integracoes.excluirIntegracao(id);
+  }
+
   @Post('integracoes/:integracaoId/teste')
   @HttpCode(200)
   testarIntegracao(@Param('integracaoId', ParseUUIDPipe) id: string) {
@@ -202,5 +222,19 @@ export class IntegracoesController {
     @Body() dto: AlteracaoWebhookDto,
   ): Promise<Webhook> {
     return this.integracoes.alterarWebhook(id, dto);
+  }
+
+  @Auditar({
+    acao: 'WEBHOOK_EXCLUIDO',
+    entidade: 'Webhook',
+    nivel: 'CRITICO',
+    parametro: 'webhookId',
+  })
+  @Delete('webhooks/:webhookId')
+  @HttpCode(204)
+  async excluirWebhook(
+    @Param('webhookId', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.integracoes.excluirWebhook(id);
   }
 }

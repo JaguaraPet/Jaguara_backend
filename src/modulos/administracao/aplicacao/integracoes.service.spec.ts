@@ -33,12 +33,15 @@ describe('IntegracoesService (UC-27, UC-30)', () => {
         findUnique: jest.fn().mockResolvedValue(integracao),
         create: jest.fn().mockResolvedValue(integracao),
         update: jest.fn().mockResolvedValue(integracao),
+        delete: jest.fn().mockResolvedValue(integracao),
       },
       webhook: {
         findMany: jest.fn().mockResolvedValue([webhook]),
         findUnique: jest.fn().mockResolvedValue(webhook),
         create: jest.fn().mockResolvedValue(webhook),
         update: jest.fn().mockResolvedValue(webhook),
+        delete: jest.fn().mockResolvedValue(webhook),
+        count: jest.fn().mockResolvedValue(0),
       },
     };
     const servico = new IntegracoesService(
@@ -124,5 +127,25 @@ describe('IntegracoesService (UC-27, UC-30)', () => {
       'DADOS_INVALIDOS',
     );
     await expect(servico.webhooks()).resolves.toHaveLength(1);
+  });
+
+  it('UC-27 e UC-30: deve excluir webhook e integração, recusando a integração com webhook ligado', async () => {
+    const { prisma, servico } = montar();
+    prisma.webhook.count.mockResolvedValueOnce(2);
+    expect(await codigo(servico.excluirIntegracao('i1'))).toBe(
+      'INTEGRACAO_EM_USO',
+    );
+    expect(prisma.integracao.delete).not.toHaveBeenCalled();
+    await servico.excluirIntegracao('i1');
+    expect(prisma.integracao.delete).toHaveBeenCalledWith({
+      where: { id: 'i1' },
+    });
+    await servico.excluirWebhook('w1');
+    expect(prisma.webhook.delete).toHaveBeenCalledWith({ where: { id: 'w1' } });
+    prisma.webhook.findUnique.mockResolvedValueOnce(null);
+    expect(await codigo(servico.excluirWebhook('w9'))).toBe('NAO_ENCONTRADO');
+    expect(
+      await codigo(servico.alterarWebhook('w1', { url: 'http://inseguro' })),
+    ).toBe('DADOS_INVALIDOS');
   });
 });

@@ -192,12 +192,40 @@ export class IntegracoesService {
     return { ...this.webhook(criado), segredo };
   }
 
+  /**
+   * UC-27: exclui a integração. Com webhook ligado, recusa: o administrador exclui ou religa os
+   * webhooks antes, para nenhum aviso ficar sem destino.
+   */
+  async excluirIntegracao(id: string): Promise<void> {
+    await this.buscarIntegracao(id);
+    const ligados = await this.prisma.webhook.count({
+      where: { integracaoId: id },
+    });
+    if (ligados > 0) {
+      throw Erros.conflito(
+        'INTEGRACAO_EM_USO',
+        ligados === 1
+          ? 'Há 1 webhook ligado a esta integração. Exclua o webhook antes.'
+          : `Há ${ligados} webhooks ligados a esta integração. Exclua os webhooks antes.`,
+      );
+    }
+    await this.prisma.integracao.delete({ where: { id } });
+  }
+
+  /** UC-30: exclui o webhook; os avisos param na hora. */
+  async excluirWebhook(id: string): Promise<void> {
+    const atual = await this.prisma.webhook.findUnique({ where: { id } });
+    if (!atual) throw Erros.naoEncontrado('Webhook não encontrado');
+    await this.prisma.webhook.delete({ where: { id } });
+  }
+
   async alterarWebhook(
     id: string,
-    dados: { ativo?: boolean; eventos?: string[] },
+    dados: { ativo?: boolean; eventos?: string[]; url?: string },
   ): Promise<Webhook> {
     const atual = await this.prisma.webhook.findUnique({ where: { id } });
     if (!atual) throw Erros.naoEncontrado('Webhook não encontrado');
+    if (dados.url) this.garantirUrl('url', dados.url);
     if (
       dados.eventos &&
       (dados.eventos.length === 0 ||
@@ -212,7 +240,13 @@ export class IntegracoesService {
     }
     const alterado = await this.prisma.webhook.update({
       where: { id },
-      data: { ativo: dados.ativo, eventos: dados.eventos },
+      data: {
+        ativo: dados.ativo,
+        url: dados.url,
+        eventos: dados.eventos
+          ? ([...new Set(dados.eventos)] as EventoWebhook[])
+          : undefined,
+      },
     });
     return this.webhook(alterado);
   }
