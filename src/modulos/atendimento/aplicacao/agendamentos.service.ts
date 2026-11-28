@@ -352,7 +352,22 @@ export class AgendamentosService {
         },
         include: {
           servico: { select: { nome: true } },
-          pet: { select: { nome: true } },
+          pet: {
+            select: {
+              nome: true,
+              // O tutor no cartão: o responsável no app ou, sem app, o cliente da empresa.
+              responsavelPet: {
+                where: { tipo: 'PRINCIPAL', ativo: true },
+                select: { tutor: { select: { nome: true } } },
+                take: 1,
+              },
+              clientePet: {
+                where: { cliente: { empresaId } },
+                select: { cliente: { select: { nome: true } } },
+                take: 1,
+              },
+            },
+          },
           profissional: { select: { nome: true } },
           recurso: { select: { nome: true } },
         },
@@ -366,6 +381,10 @@ export class AgendamentosService {
         ...this.resposta(a),
         servicoNome: a.servico.nome,
         petNome: a.pet.nome,
+        tutorNome:
+          a.pet.responsavelPet[0]?.tutor.nome ??
+          a.pet.clientePet[0]?.cliente.nome ??
+          undefined,
         profissionalNome: a.profissional?.nome,
         recursoNome: a.recurso?.nome,
       })),

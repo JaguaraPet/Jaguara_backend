@@ -14,11 +14,16 @@ export class AssistenteSimulado implements ProvedorAssistente {
   responder(pedido: {
     historico: TurnoConversa[];
     pet: ContextoPet | null;
+    todos?: ContextoPet[];
   }): Promise<string> {
     const pergunta = (
       pedido.historico[pedido.historico.length - 1]?.texto ?? ''
     ).toLowerCase();
-    const nome = pedido.pet?.nome ?? 'seu pet';
+    const nome =
+      pedido.pet?.nome ??
+      (pedido.todos?.length
+        ? pedido.todos.map((p) => p.nome).join(' e ')
+        : 'seu pet');
     const alergias = pedido.pet?.alergias.length
       ? ` Lembre das restrições registradas: ${pedido.pet.alergias.join('; ')}.`
       : '';
