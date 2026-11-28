@@ -486,6 +486,8 @@ model EmpresaEnterprise {
   cnpj                  String                  @unique @db.Char(14)
   razaoSocial           String                  @map("razao_social") @db.VarChar(255)
   nomeFantasia          String                  @map("nome_fantasia") @db.VarChar(255)
+  /// Chave da logo no armazenamento; sem logo, a página mostra o nome.
+  logoUrl               String?                 @map("logo_url") @db.VarChar(2048)
   tipo                  TipoEmpresa
   enderecoCep           String                  @map("endereco_cep") @db.VarChar(10)
   enderecoLogradouro    String                  @map("endereco_logradouro") @db.VarChar(120)

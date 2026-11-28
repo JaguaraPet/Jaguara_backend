@@ -85,4 +85,35 @@ describe('Perfil público da empresa', () => {
       ErroNegocio,
     );
   });
+  it('deve preparar o envio da logo e recusar arquivo que não é imagem', async () => {
+    const armazenamento = {
+      urlEnvio: jest.fn(() => 'https://s3/envio'),
+      urlLeitura: jest.fn(() => 'https://s3/leitura'),
+    };
+    const comArquivos = new PerfilPublicoService(
+      prisma as unknown as PrismaService,
+      {} as AvaliacoesService,
+      armazenamento as never,
+    );
+    await expect(
+      comArquivos.prepararLogo(empresa, 'e1', {
+        nomeArquivo: 'logo.png',
+        tamanhoBytes: 2048,
+      }),
+    ).resolves.toEqual({ urlEnvio: 'https://s3/envio' });
+    expect(prisma.empresaEnterprise.update).toHaveBeenCalledWith({
+      where: { id: 'e1' },
+      data: {
+        logoUrl: expect.stringMatching(
+          /^empresas\/e1\/logo-.+\.png$/,
+        ) as string,
+      },
+    });
+    await expect(
+      comArquivos.prepararLogo(empresa, 'e1', {
+        nomeArquivo: 'logo.pdf',
+        tamanhoBytes: 2048,
+      }),
+    ).rejects.toBeInstanceOf(ErroNegocio);
+  });
 });

@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { garantirMesmaEmpresa } from '../../../compartilhado/auth/escopo-empresa';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
+import { randomUUID } from 'node:crypto';
+import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
+import { problemaNaFoto } from '../../pet/dominio/pet';
 import { AvaliacoesService } from './avaliacoes.service';
 import { gerarSlug, PADRAO_SLUG, SLUGS_RESERVADOS } from '../dominio/slug';
 
@@ -44,6 +47,7 @@ const CAMPOS = {
   enderecoUf: true,
   verificacao: true,
   verificacaoMotivo: true,
+  logoUrl: true,
 } as const;
 
 const vazioParaNulo = (v?: string | null) => {
@@ -60,15 +64,68 @@ export class PerfilPublicoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly avaliacoes: AvaliacoesService,
+    private readonly armazenamento?: Armazenamento,
   ) {}
+
+  /** Troca a chave da logo pela URL de leitura (vale 6 horas). */
+  private comLogo<T extends { logoUrl: string | null }>(empresa: T) {
+    return {
+      ...empresa,
+      logoUrl:
+        empresa.logoUrl && this.armazenamento
+          ? this.armazenamento.urlLeitura(empresa.logoUrl, new Date(), 6 * 3600)
+          : null,
+    };
+  }
+
+  /** Logo da empresa: a web envia o arquivo direto ao armazenamento pela URL assinada. */
+  async prepararLogo(
+    usuario: UsuarioAutenticado,
+    empresaId: string,
+    arquivo: { nomeArquivo: string; tamanhoBytes: number },
+  ) {
+    garantirMesmaEmpresa(usuario, empresaId);
+    const problema = problemaNaFoto(arquivo.nomeArquivo, arquivo.tamanhoBytes);
+    if (problema) {
+      throw Erros.dadosInvalidos(
+        'nomeArquivo',
+        problema.replace('uma foto', 'a logo').replace('A foto', 'A logo'),
+      );
+    }
+    if (!this.armazenamento)
+      throw Erros.dadosInvalidos(
+        'nomeArquivo',
+        'Envio de arquivos indisponível.',
+      );
+    const extensao = arquivo.nomeArquivo.split('.').pop()!.toLowerCase();
+    const chave = `empresas/${empresaId}/logo-${randomUUID()}.${extensao}`;
+    await this.prisma.empresaEnterprise.update({
+      where: { id: empresaId },
+      data: { logoUrl: chave },
+    });
+    return { urlEnvio: this.armazenamento.urlEnvio(chave) };
+  }
+
+  async removerLogo(
+    usuario: UsuarioAutenticado,
+    empresaId: string,
+  ): Promise<void> {
+    garantirMesmaEmpresa(usuario, empresaId);
+    await this.prisma.empresaEnterprise.update({
+      where: { id: empresaId },
+      data: { logoUrl: null },
+    });
+  }
 
   async ler(usuario: UsuarioAutenticado, empresaId: string) {
     garantirMesmaEmpresa(usuario, empresaId);
     await this.garantirSlug(empresaId);
-    return this.prisma.empresaEnterprise.findUniqueOrThrow({
-      where: { id: empresaId },
-      select: CAMPOS,
-    });
+    return this.comLogo(
+      await this.prisma.empresaEnterprise.findUniqueOrThrow({
+        where: { id: empresaId },
+        select: CAMPOS,
+      }),
+    );
   }
 
   async atualizar(
@@ -99,7 +156,7 @@ export class PerfilPublicoService {
     const formas = dados.formasPagamento?.filter((f) =>
       (FORMAS_PAGAMENTO as readonly string[]).includes(f),
     );
-    return this.prisma.empresaEnterprise.update({
+    const atualizada = await this.prisma.empresaEnterprise.update({
       where: { id: empresaId },
       data: {
         ...(dados.slug !== undefined
@@ -132,6 +189,7 @@ export class PerfilPublicoService {
       },
       select: CAMPOS,
     });
+    return this.comLogo(atualizada);
   }
 
   /** Página pública /e/{slug}: sem login, com os serviços ativos e os preços. */
@@ -160,7 +218,7 @@ export class PerfilPublicoService {
     if (!empresa) throw Erros.naoEncontrado('Empresa não encontrada');
     const { servico, ...dados } = empresa;
     return {
-      ...dados,
+      ...this.comLogo(dados),
       avaliacoes: await this.avaliacoes.publicas(empresa.id),
       servicos: servico.map((s) => ({
         id: s.id,
