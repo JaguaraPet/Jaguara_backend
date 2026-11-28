@@ -9,7 +9,7 @@ import {
   hora,
   horaValida,
   minutos,
-  sobrepoe,
+  sobrepoeNaSemana,
 } from '../dominio/horarios';
 
 export interface HorarioEntrada {
@@ -180,15 +180,12 @@ export class HorariosService {
     return horario;
   }
 
+  /** O fim antes do início ou igual a ele é plantão (UC-24 FA7), então só o formato é conferido. */
   private validarHoras(horaInicio: string, horaFim: string) {
-    if (
-      !horaValida(horaInicio) ||
-      !horaValida(horaFim) ||
-      minutos(horaInicio) >= minutos(horaFim)
-    ) {
+    if (!horaValida(horaInicio) || !horaValida(horaFim)) {
       throw Erros.dadosInvalidos(
         'horaFim',
-        'O horário final precisa ser depois do inicial.',
+        'Informe as horas de 00:00 a 23:59.',
       );
     }
   }
@@ -197,9 +194,9 @@ export class HorariosService {
     dados: HorarioEntrada,
     ignorar?: string,
   ) {
+    // Todos os dias do dono, porque um plantão de um dia pode entrar no seguinte.
     const existentes = await this.prisma.horarioAtuacao.findMany({
       where: {
-        diaSemana: dados.diaSemana,
         ...(dados.funcionarioId
           ? { funcionarioId: dados.funcionarioId }
           : { recursoId: dados.recursoId }),
@@ -207,11 +204,13 @@ export class HorariosService {
       },
     });
     const novo = {
+      diaSemana: dados.diaSemana,
       inicio: minutos(dados.horaInicio),
       fim: minutos(dados.horaFim),
     };
     const conflito = existentes.some((h) =>
-      sobrepoe(novo, {
+      sobrepoeNaSemana(novo, {
+        diaSemana: h.diaSemana,
         inicio: minutos(deTime(h.horaInicio)),
         fim: minutos(deTime(h.horaFim)),
       }),

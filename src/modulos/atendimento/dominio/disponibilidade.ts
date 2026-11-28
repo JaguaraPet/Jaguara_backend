@@ -8,9 +8,15 @@
 /** Fuso das empresas (padrão do ARQ-01). O Brasil não tem horário de verão desde 2019. */
 export const DESLOCAMENTO_BRASILIA_MIN = -3 * 60;
 
+const MINUTOS_DIA = 24 * 60;
+
 /** Intervalo entre os horários oferecidos. */
 export const PASSO_MINUTOS = 30;
 
+/**
+ * Período em que o dono atua, em minutos desde a meia-noite do dia pedido. Pode começar antes de 0
+ * (plantão que veio do dia anterior) ou terminar depois de 1440 (plantão que entra no dia seguinte).
+ */
 export interface Janela {
   donoId: string;
   inicioMin: number;
@@ -50,6 +56,8 @@ export function horariosDisponiveis(params: {
       inicio + params.duracaoMinutos <= janela.fimMin;
       inicio += PASSO_MINUTOS
     ) {
+      // Só os horários que começam no dia pedido; a madrugada seguinte aparece no próprio dia.
+      if (inicio < 0 || inicio >= MINUTOS_DIA) continue;
       const de = meiaNoite + inicio * 60_000;
       const ate = de + params.duracaoMinutos * 60_000;
       if (de <= params.agora.getTime()) continue;
