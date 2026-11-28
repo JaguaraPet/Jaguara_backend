@@ -16,6 +16,8 @@ describe('Avaliação depois do atendimento (API)', () => {
   let realizado: string;
   let futuro: string;
   let avaliacaoId: string;
+  let petId: string;
+  let biaId: string;
 
   const http = () => request(app.getHttpServer());
   const como = (t: string, r: request.Test) =>
@@ -33,9 +35,9 @@ describe('Avaliação depois do atendimento (API)', () => {
     });
     const ana = await criarTutor(prisma, 'ana@exemplo.com', 'Ana Ribeiro');
     tokenAna = await entrar(app, 'ana@exemplo.com');
-    await criarTutor(prisma, 'bia@exemplo.com', 'Bia');
+    biaId = await criarTutor(prisma, 'bia@exemplo.com', 'Bia');
     tokenBia = await entrar(app, 'bia@exemplo.com');
-    const petId = await criarPet(prisma, ana, 'Thor');
+    petId = await criarPet(prisma, ana, 'Thor');
     const banho = await prisma.servico.create({
       data: {
         empresaId,
@@ -129,6 +131,22 @@ describe('Avaliação depois do atendimento (API)', () => {
       http().get('/v1/tutor/avaliacoes/pendentes'),
     ).expect(200);
     expect(pendentes.body).toEqual([]);
+  });
+
+  it('CT-52-02: deve recusar a avaliação de outro responsável depois que uma já foi feita', async () => {
+    await prisma.responsavelPet.create({
+      data: {
+        petId,
+        tutorId: biaId,
+        tipo: 'ADICIONAL',
+        ativo: true,
+        dataVinculo: new Date(),
+      },
+    });
+    await como(tokenBia, http().post(`/v1/agendamentos/${realizado}/avaliacao`))
+      .send({ nota: 3 })
+      .expect(409);
+    await prisma.responsavelPet.deleteMany({ where: { tutorId: biaId } });
   });
 
   it('deve mostrar o resumo à empresa e publicar a resposta na página pública', async () => {
