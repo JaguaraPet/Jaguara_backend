@@ -8,6 +8,7 @@ import {
   Prisma,
   Sexo,
   StatusAgendamento,
+  StatusAssinatura,
   StatusAtendimento,
   StatusCompartilhamento,
   StatusConta,
@@ -18,6 +19,7 @@ import {
   TipoAlergiaRestricao,
   TipoConversa,
   TipoEmpresa,
+  TipoPlano,
   TipoRecurso,
   TipoResponsavel,
   TipoTermo,
@@ -1124,6 +1126,18 @@ export async function criarClinicaDemonstracao(
       },
     });
   }
+
+  // A tutora da demonstração tem o PANTERA pelos dias da demonstração, para quem testa ver o
+  // assistente virtual; vale o mesmo limite diário de mensagens de qualquer assinante.
+  await db.assinatura.create({
+    data: {
+      tutorId: tutorPrincipal,
+      plano: TipoPlano.PANTERA,
+      status: StatusAssinatura.ATIVA,
+      dataInicio: dataBrasilia(agora, 0),
+      dataFim: dataBrasilia(agora, 2),
+    },
+  });
 
   // Termos vigentes já aceitos pelas contas que entram, para a demonstração abrir direto
   await aceitarTermos(

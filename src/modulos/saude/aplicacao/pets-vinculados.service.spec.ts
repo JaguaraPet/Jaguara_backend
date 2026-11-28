@@ -29,13 +29,14 @@ describe('PetsVinculadosService (UC-20, UC-22)', () => {
         findMany: jest.fn().mockResolvedValue([
           pet({
             compartilhamentoPet: [{ escopos: ['VACINAS', 'ALERGIAS'] }],
+            responsavelPet: [{ tutor: { nome: 'Ana Ribeiro' } }],
           }),
         ]),
-        findUnique: jest
-          .fn()
-          .mockResolvedValue(
-            pet({ clientePet: [{ cliente: { tutorId: null } }] }),
-          ),
+        findUnique: jest.fn().mockResolvedValue(
+          pet({
+            clientePet: [{ cliente: { tutorId: null, nome: 'Bruno' } }],
+          }),
+        ),
       },
       vacinacao: { findMany: jest.fn().mockResolvedValue([]) },
       exame: { findMany: jest.fn().mockResolvedValue([]) },
@@ -71,10 +72,14 @@ describe('PetsVinculadosService (UC-20, UC-22)', () => {
   it('CT-20-01 e CT-22-01: deve listar e abrir o perfil com as seções liberadas', async () => {
     const { prisma, servico } = montar();
     await expect(servico.listar(funcionario, 'e1')).resolves.toEqual([
-      expect.objectContaining({ secoes: ['vacinas', 'alergias'] }),
+      expect.objectContaining({
+        secoes: ['vacinas', 'alergias'],
+        tutorNome: 'Ana Ribeiro',
+      }),
     ]);
     const perfil = await servico.perfil(funcionario, 'e1', 'p1');
     expect(perfil.secoes).toHaveLength(4);
+    expect(perfil.tutorNome).toBe('Bruno');
     expect(prisma.exame.findMany).toHaveBeenCalled();
   });
 

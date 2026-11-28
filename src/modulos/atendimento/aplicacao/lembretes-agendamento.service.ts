@@ -58,7 +58,7 @@ export class LembretesAgendamentoService {
     const lista: NovaNotificacao[] = destinatarios.flatMap((destinatarioId) =>
       LEMBRETES_AGENDAMENTO.map((l) => ({
         destinatarioId,
-        titulo: `${l.quando}: ${a.servico.nome} do ${a.pet.nome}`,
+        titulo: `${l.quando}: ${a.servico.nome} de ${a.pet.nome}`,
         mensagem: `Às ${hora} na ${a.servico.empresa.nomeFantasia}. Confirme sua presença no app; se não puder ir, avise a clínica.`,
         dataReferencia: a.dataHoraInicio,
         tipoEvento: TIPO_POR_CATEGORIA[a.servico.categoria] ?? 'COMPROMISSO',
