@@ -10,6 +10,17 @@ export interface ContextoPet {
   raca: string;
   idade: string | null;
   alergias: string[];
+  sexo?: string;
+  castrado?: boolean;
+  pesoKg?: number;
+  /** Última aplicação de cada vacina, com a próxima dose. */
+  vacinas?: { nome: string; aplicadaEm: string; proximaDose?: string }[];
+  /** Tratamentos em andamento. */
+  medicamentos?: { nome: string; dosagem: string; intervaloHoras: number }[];
+  /** Rotinas ativas criadas pela família (passeio, banho, antipulgas...). */
+  rotinas?: string[];
+  /** Próximos agendamentos com empresas. */
+  agendamentos?: { servico: string; quando: string; empresa: string }[];
 }
 
 export interface TurnoConversa {
@@ -83,6 +94,55 @@ export function descreverPet(pet: ContextoPet | null): string {
     `Idade: ${pet.idade ?? 'não informada'}.`,
     `Alergias e restrições: ${pet.alergias.length ? pet.alergias.join('; ') : 'nenhuma registrada'}.`,
   ];
+  const fisico = [
+    pet.sexo ? `sexo ${pet.sexo}` : null,
+    pet.castrado === undefined
+      ? null
+      : pet.castrado
+        ? 'castrado'
+        : 'não castrado',
+    pet.pesoKg ? `${String(pet.pesoKg).replace('.', ',')} kg` : null,
+  ].filter(Boolean);
+  if (fisico.length) linhas.push(`Dados físicos: ${fisico.join(', ')}.`);
+  if (pet.vacinas) {
+    linhas.push(
+      `Vacinas registradas: ${
+        pet.vacinas.length
+          ? pet.vacinas
+              .map(
+                (v) =>
+                  `${v.nome} em ${v.aplicadaEm}${v.proximaDose ? ` (próxima dose ${v.proximaDose})` : ''}`,
+              )
+              .join('; ')
+          : 'nenhuma'
+      }.`,
+    );
+  }
+  if (pet.medicamentos) {
+    linhas.push(
+      `Medicamentos em uso: ${
+        pet.medicamentos.length
+          ? pet.medicamentos
+              .map(
+                (m) => `${m.nome}, ${m.dosagem}, a cada ${m.intervaloHoras} h`,
+              )
+              .join('; ')
+          : 'nenhum'
+      }.`,
+    );
+  }
+  if (pet.rotinas?.length)
+    linhas.push(`Rotinas da família: ${pet.rotinas.join('; ')}.`);
+  if (pet.agendamentos?.length) {
+    linhas.push(
+      `Próximos agendamentos: ${pet.agendamentos
+        .map((a) => `${a.servico} em ${a.quando} (${a.empresa})`)
+        .join('; ')}.`,
+    );
+  }
+  linhas.push(
+    'Use estes dados só para contextualizar a orientação. Eles foram registrados pela família e pelas clínicas no app; não são um prontuário completo.',
+  );
   return linhas.join('\n');
 }
 

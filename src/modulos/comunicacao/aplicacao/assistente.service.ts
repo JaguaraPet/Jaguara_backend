@@ -87,25 +87,84 @@ export class AssistenteService {
     }
   }
 
-  /** Só espécie, raça, idade aproximada e alergias saem para o provedor (ARQ-02). */
+  /**
+   * Contexto do pet para o provedor (ARQ-02): dados do animal e da rotina de cuidados, sem
+   * dado pessoal do tutor (nome, CPF, contato ou endereço nunca saem).
+   */
   private async contextoPet(petId: string | null): Promise<ContextoPet | null> {
     if (!petId) return null;
+    const agora = new Date();
     const pet = await this.prisma.pet.findUnique({
       where: { id: petId },
       include: {
         raca: { include: { especie: true } },
         alergiaRestricao: { select: { descricao: true, gravidade: true } },
+        rotina: {
+          where: { ativa: true },
+          select: { titulo: true, frequencia: true },
+        },
+        agendamento: {
+          where: { status: 'AGENDADO', dataHoraInicio: { gte: agora } },
+          orderBy: { dataHoraInicio: 'asc' },
+          take: 3,
+          select: {
+            dataHoraInicio: true,
+            servico: {
+              select: {
+                nome: true,
+                empresa: { select: { nomeFantasia: true } },
+              },
+            },
+          },
+        },
       },
     });
     if (!pet) return null;
+    const [vacinas, tratamentos] = await Promise.all([
+      this.prisma.vacinacao.findMany({
+        where: { registroClinico: { petId } },
+        orderBy: { dataAplicacao: 'desc' },
+        take: 20,
+      }),
+      this.prisma.tratamentoMedicamentoso.findMany({
+        where: { registroClinico: { petId }, status: 'ATIVO' },
+        take: 10,
+      }),
+    ]);
+    const dia = (d: Date) =>
+      d.toISOString().slice(0, 10).split('-').reverse().join('/');
+    const ultimas = new Map<string, (typeof vacinas)[number]>();
+    for (const v of vacinas)
+      if (!ultimas.has(v.nomeVacina)) ultimas.set(v.nomeVacina, v);
     return {
       nome: pet.nome,
       especie: pet.raca.especie.nome,
-      raca: pet.raca.nome,
-      idade: idadeAproximada(pet.dataNascimento, new Date()),
+      raca: pet.racaDescricao ?? pet.raca.nome,
+      idade: idadeAproximada(pet.dataNascimento, agora),
       alergias: pet.alergiaRestricao.map(
         (a) => `${a.descricao} (gravidade ${a.gravidade.toLowerCase()})`,
       ),
+      sexo: pet.sexo === 'FEMEA' ? 'fêmea' : 'macho',
+      castrado: pet.castrado,
+      pesoKg: pet.pesoKg?.toNumber(),
+      vacinas: [...ultimas.values()].map((v) => ({
+        nome: v.nomeVacina,
+        aplicadaEm: dia(v.dataAplicacao),
+        proximaDose: v.dataProximaDose ? dia(v.dataProximaDose) : undefined,
+      })),
+      medicamentos: tratamentos.map((t) => ({
+        nome: t.medicamento,
+        dosagem: t.dosagem,
+        intervaloHoras: t.intervaloHoras,
+      })),
+      rotinas: pet.rotina.map(
+        (r) => `${r.titulo} (${r.frequencia.toLowerCase().replace('_', ' ')})`,
+      ),
+      agendamentos: pet.agendamento.map((a) => ({
+        servico: a.servico.nome,
+        quando: dia(a.dataHoraInicio),
+        empresa: a.servico.empresa.nomeFantasia,
+      })),
     };
   }
 }
