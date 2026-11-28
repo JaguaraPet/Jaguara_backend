@@ -9,6 +9,8 @@ import { CompartilhamentosController } from './http/compartilhamentos.controller
 import { PetsController } from './http/pets.controller';
 import { FotosPetService } from './aplicacao/fotos-pet.service';
 import { FotosPetController } from './http/fotos-pet.controller';
+import { PetPerdidoService } from './aplicacao/pet-perdido.service';
+import { PetPerdidoController } from './http/pet-perdido.controller';
 import { ResponsaveisController } from './http/responsaveis.controller';
 
 @Module({
@@ -18,6 +20,7 @@ import { ResponsaveisController } from './http/responsaveis.controller';
     CompartilhamentosController,
     ResponsaveisController,
     FotosPetController,
+    PetPerdidoController,
   ],
   providers: [
     PetsService,
@@ -26,6 +29,7 @@ import { ResponsaveisController } from './http/responsaveis.controller';
     ResponsaveisService,
     CatalogoEspeciesService,
     FotosPetService,
+    PetPerdidoService,
   ],
   exports: [PetsService, PoliticaAcessoPet],
 })

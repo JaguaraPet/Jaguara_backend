@@ -868,6 +868,12 @@ model Pet {
   racaDescricao       String?               @map("raca_descricao") @db.VarChar(80)
   status              StatusPet
   dataFalecimento     DateTime?             @map("data_falecimento") @db.Date
+  /// Pet perdido: página pública /perdido/{codigoPublico} com cartaz e QR Code
+  perdidoDesde        DateTime?             @map("perdido_desde") @db.Timestamptz(6)
+  perdidoLocal        String?               @map("perdido_local") @db.VarChar(200)
+  perdidoMensagem     String?               @map("perdido_mensagem") @db.VarChar(500)
+  perdidoTelefone     String?               @map("perdido_telefone") @db.VarChar(20)
+  codigoPublico       String?               @unique @map("codigo_publico") @db.VarChar(12)
   racaId              String                @map("raca_id") @db.Uuid
   criadoEm            DateTime              @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm        DateTime              @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
