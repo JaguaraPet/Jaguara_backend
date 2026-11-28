@@ -22,7 +22,11 @@ const registro = { observacoes: null, valido: true, pet: { nome: 'Thor' } };
 
 const montar = () => {
   const prisma = {
-    registroClinico: { create: jest.fn() },
+    registroClinico: {
+      create: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue({ id: 'e1', petId: 'p1' }),
+      update: jest.fn(),
+    },
     vacinacao: { findMany: jest.fn().mockResolvedValue([]) },
     tratamentoMedicamentoso: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -186,5 +190,60 @@ describe('ExamesService (UC-36)', () => {
       ),
     ).toBe('DADOS_INVALIDOS');
     await expect(exames.listar(tutor, 'p1')).resolves.toEqual([]);
+  });
+
+  it('UC-36: deve alterar o exame e excluir invalidando o registro clínico', async () => {
+    const { prisma, exames } = montar();
+    prisma.registroClinico.update.mockResolvedValueOnce({
+      ...registro,
+      observacoes: 'Repetir em 6 meses',
+      exame: {
+        id: 'e1',
+        tipoExame: 'Hemograma completo',
+        dataRealizacao: new Date(dia(-3)),
+        laboratorio: 'Lab Vet',
+        resultado: null,
+        arquivoResultadoUrl: null,
+      },
+    });
+    await expect(
+      exames.alterar(tutor, 'e1', {
+        tipoExame: ' Hemograma completo ',
+        dataRealizacao: dia(-3),
+        laboratorio: 'Lab Vet',
+        observacoes: 'Repetir em 6 meses',
+      }),
+    ).resolves.toMatchObject({
+      tipoExame: 'Hemograma completo',
+      laboratorio: 'Lab Vet',
+      temArquivo: false,
+    });
+    expect(prisma.registroClinico.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          exame: {
+            update: expect.objectContaining({
+              tipoExame: 'Hemograma completo',
+              arquivoResultadoUrl: null,
+            }) as object,
+          },
+        }) as object,
+      }),
+    );
+    await exames.excluir(tutor, 'e1');
+    expect(prisma.registroClinico.update).toHaveBeenLastCalledWith({
+      where: { id: 'e1' },
+      data: { valido: false },
+    });
+    prisma.registroClinico.findFirst.mockResolvedValueOnce(null);
+    expect(await codigo(exames.excluir(tutor, 'e9'))).toBe('NAO_ENCONTRADO');
+    expect(
+      await codigo(
+        exames.alterar(tutor, 'e1', {
+          tipoExame: 'X',
+          dataRealizacao: dia(5),
+        }),
+      ),
+    ).toBe('DADOS_INVALIDOS');
   });
 });

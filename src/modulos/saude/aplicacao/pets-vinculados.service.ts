@@ -105,6 +105,7 @@ export class PetsVinculadosService {
         dataProximaDose: v.dataProximaDose ? dia(v.dataProximaDose) : undefined,
       })),
       exames: exames?.map((e) => ({
+        id: e.id,
         tipoExame: e.tipoExame,
         dataRealizacao: dia(e.dataRealizacao),
         resultado: e.resultado ?? undefined,
@@ -116,6 +117,7 @@ export class PetsVinculadosService {
         dataInicio: dia(t.dataInicio),
       })),
       alergias: alergias?.map((a) => ({
+        id: a.id,
         tipo: a.tipo,
         descricao: a.descricao,
         gravidade: a.gravidade,
