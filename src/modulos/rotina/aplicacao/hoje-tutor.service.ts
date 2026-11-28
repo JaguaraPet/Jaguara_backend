@@ -1,3 +1,4 @@
+import { resumoDaConta } from '../../financeiro/dominio/conta';
 import { Injectable } from '@nestjs/common';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
@@ -26,7 +27,28 @@ export interface ItemDoDia {
   feito: boolean;
   feitoPor: string | null;
   feitoEm: string | null;
+  /** Identifica a tarefa no dia, para escolher quem da família faz. */
+  chave: string;
+  /** Quem foi escolhido para fazer; sem ninguém, é de quem cuida do dia. */
+  responsavel: Pessoa | null;
+  /** PESAR: a rotina de pesagem abre o registro de peso, que marca a rotina como feita. */
+  acao?: 'PESAR';
 }
+
+/** Uma pessoa da família, com o primeiro nome e a foto de perfil (URL assinada). */
+export interface Pessoa {
+  tutorId: string;
+  nome: string;
+  souEu: boolean;
+  fotoUrl: string | null;
+}
+
+/** Chave de uma tarefa do dia: a rotina com o horário, ou a dose com o instante previsto. */
+export const chaveDaTarefa = (
+  tipo: 'ROTINA' | 'REMEDIO',
+  id: string,
+  quando: string,
+) => `${tipo}:${id}:${quando}`;
 
 const hora = (d: Date) =>
   d.toLocaleTimeString('pt-BR', {
@@ -35,6 +57,13 @@ const hora = (d: Date) =>
     timeZone: 'America/Sao_Paulo',
   });
 const primeiroNome = (nome?: string | null) => nome?.split(' ')[0] ?? null;
+
+/** Nome e foto de uma pessoa da família, para o "Quem cuida hoje". */
+const DA_PESSOA = {
+  nome: true,
+  usuario: { select: { fotoUrl: true } },
+} as const;
+type TutorComFoto = { nome: string; usuario: { fotoUrl: string | null } };
 
 /**
  * Tela Hoje do tutor: o que cada pet precisa hoje (remédios e rotinas, com quem já fez), os
@@ -53,10 +82,27 @@ export class HojeTutorService {
     const data = hojeBrasilia(agora);
     const inicioDia = instanteBrasilia(data, '00:00');
     const fimDia = instanteBrasilia(somarDias(data, 1), '00:00');
+    const hojeDate = new Date(`${data}T00:00:00Z`);
+    // Os pets da família e os que a pessoa cuida como pet sitter no período aceito.
+    const cuidados = await this.prisma.cuidadoTemporario.findMany({
+      where: {
+        tutorId: usuario.sub,
+        status: 'ACEITO',
+        inicio: { lte: hojeDate },
+        fim: { gte: hojeDate },
+      },
+      select: { petId: true, fim: true },
+    });
+    const cuidandoAte = new Map(
+      cuidados.map((c) => [c.petId, c.fim.toISOString().slice(0, 10)]),
+    );
     const pets = await this.prisma.pet.findMany({
       where: {
         status: 'ATIVO',
-        responsavelPet: { some: { tutorId: usuario.sub, ativo: true } },
+        OR: [
+          { responsavelPet: { some: { tutorId: usuario.sub, ativo: true } } },
+          { id: { in: [...cuidandoAte.keys()] } },
+        ],
       },
       select: {
         id: true,
@@ -67,15 +113,46 @@ export class HojeTutorService {
         raca: { select: { especie: { select: { nome: true } } } },
         responsavelPet: {
           where: { ativo: true },
-          select: { tutorId: true, tutor: { select: { nome: true } } },
+          select: { tutorId: true, tutor: { select: DA_PESSOA } },
         },
         cuidadorDoDia: {
           where: { data: new Date(`${data}T00:00:00Z`) },
-          select: { tutorId: true, tutor: { select: { nome: true } } },
+          select: { tutorId: true, tutor: { select: DA_PESSOA } },
+        },
+        tarefasDoDia: {
+          where: { data: new Date(`${data}T00:00:00Z`) },
+          select: {
+            chave: true,
+            tutorId: true,
+            tutor: { select: DA_PESSOA },
+          },
         },
       },
       orderBy: { nome: 'asc' },
     });
+    const pessoa = (tutorId: string, tutor: TutorComFoto): Pessoa => ({
+      tutorId,
+      nome: tutor.nome.split(' ')[0],
+      souEu: tutorId === usuario.sub,
+      fotoUrl:
+        tutor.usuario.fotoUrl && this.armazenamento
+          ? this.armazenamento.urlLeitura(
+              tutor.usuario.fotoUrl,
+              agora,
+              6 * 3600,
+            )
+          : null,
+    });
+    const escolhidos = new Map(
+      pets.flatMap((p) =>
+        p.tarefasDoDia.map((t) => [
+          `${p.id}|${t.chave}`,
+          pessoa(t.tutorId, t.tutor),
+        ]),
+      ),
+    );
+    const quemFaz = (petId: string, chave: string) =>
+      escolhidos.get(`${petId}|${chave}`) ?? null;
     const ids = pets.map((p) => p.id);
 
     const [rotinas, tratamentos, agendamentos, doses] = await Promise.all([
@@ -121,6 +198,7 @@ export class HojeTutorService {
           servico: {
             select: { nome: true, empresa: { select: { nomeFantasia: true } } },
           },
+          pagamento: { where: { status: 'ACEITO' }, select: { valor: true } },
         },
         orderBy: { dataHoraInicio: 'asc' },
         take: 6,
@@ -154,10 +232,14 @@ export class HojeTutorService {
       const horarios = r.horarios.length ? r.horarios : [''];
       for (const h of horarios) {
         const feito = r.registros.find((g) => g.horario === h);
+        const chave = chaveDaTarefa('ROTINA', r.id, h);
         itensPorPet.get(r.petId)!.push({
+          chave,
+          responsavel: quemFaz(r.petId, chave),
           tipo: 'ROTINA',
           id: r.id,
           titulo: r.titulo,
+          ...(r.tipo === 'PESAGEM' ? { acao: 'PESAR' as const } : {}),
           detalhe: null,
           horario: h || null,
           previstaPara: null,
@@ -194,7 +276,10 @@ export class HojeTutorService {
         const dada = t.doseRegistrada.find(
           (d) => d.previstaPara.getTime() === instante,
         );
+        const chave = chaveDaTarefa('REMEDIO', t.id, prevista.toISOString());
         itensPorPet.get(t.registroClinico.petId)?.push({
+          chave,
+          responsavel: quemFaz(t.registroClinico.petId, chave),
           tipo: 'REMEDIO',
           id: t.id,
           titulo: t.medicamento,
@@ -251,17 +336,17 @@ export class HojeTutorService {
           (a.horario ?? '99').localeCompare(b.horario ?? '99'),
         ),
         // "Quem cuida hoje": só faz sentido quando há mais de um responsável.
-        responsaveis: p.responsavelPet.map((r) => ({
-          tutorId: r.tutorId,
-          nome: r.tutor.nome.split(' ')[0],
-        })),
+        responsaveis: p.responsavelPet.map((r) => {
+          const { tutorId, nome, fotoUrl } = pessoa(r.tutorId, r.tutor);
+          return { tutorId, nome, fotoUrl };
+        }),
         cuidadorHoje: p.cuidadorDoDia[0]
-          ? {
-              tutorId: p.cuidadorDoDia[0].tutorId,
-              nome: p.cuidadorDoDia[0].tutor.nome.split(' ')[0],
-              souEu: p.cuidadorDoDia[0].tutorId === usuario.sub,
-            }
+          ? pessoa(p.cuidadorDoDia[0].tutorId, p.cuidadorDoDia[0].tutor)
           : null,
+        // Pet que a pessoa cuida como pet sitter: até quando.
+        ...(cuidandoAte.has(p.id)
+          ? { cuidandoAte: cuidandoAte.get(p.id) }
+          : {}),
       })),
       agendamentos: agendamentos.map((a) => ({
         id: a.id,
@@ -271,6 +356,12 @@ export class HojeTutorService {
         empresaNome: a.servico.empresa.nomeFantasia,
         inicio: a.dataHoraInicio.toISOString(),
         confirmado: a.confirmadoEm !== null,
+        remarcadoDe: a.remarcadoDe?.toISOString() ?? null,
+        estadia: a.estadia,
+        situacaoPagamento: resumoDaConta(
+          a.precoContratado.toNumber(),
+          a.pagamento.map((p) => p.valor.toNumber()),
+        ).situacao,
       })),
       vacinas: vacinas.sort((a, b) =>
         a.proximaDose.localeCompare(b.proximaDose),
@@ -368,11 +459,145 @@ export class HojeTutorService {
       create: { petId, data, tutorId: quem },
       update: { tutorId: quem, definidoEm: new Date() },
     });
+    // Passou o dia para outra pessoa: ela fica sabendo na hora.
+    if (quem !== usuario.sub) {
+      await this.avisar(
+        quem,
+        petId,
+        'O dia é seu',
+        `${await this.primeiroNomeDe(usuario.sub)} passou para você os cuidados de hoje com ${await this.nomeDoPet(petId)}.`,
+        agora,
+      );
+    }
     return {
       tutorId: quem,
       nome: responsavel.tutor.nome.split(' ')[0],
       souEu: quem === usuario.sub,
     };
+  }
+
+  /**
+   * Quem da família faz uma tarefa de hoje (o passeio das 19h, a dose das 20h). Sem tutorId, fica
+   * com quem pediu; com `limpar`, a tarefa volta a ser de quem cuida do dia.
+   */
+  async definirResponsavelTarefa(
+    usuario: UsuarioAutenticado,
+    petId: string,
+    dados: { chave: string; tutorId?: string; limpar?: boolean },
+    agora = new Date(),
+  ) {
+    const nivel = await this.politicaPet.nivel(usuario, petId);
+    if (nivel !== 'RESPONSAVEL_PRINCIPAL' && nivel !== 'RESPONSAVEL') {
+      throw Erros.semPermissao();
+    }
+    if (!/^(ROTINA|REMEDIO):[0-9a-f-]{36}:.{0,40}$/.test(dados.chave)) {
+      throw Erros.dadosInvalidos('chave', 'Tarefa não reconhecida.');
+    }
+    const data = new Date(`${hojeBrasilia(agora)}T00:00:00Z`);
+    const id = { petId_data_chave: { petId, data, chave: dados.chave } };
+    if (dados.limpar) {
+      await this.prisma.tarefaDoDia.deleteMany({
+        where: { petId, data, chave: dados.chave },
+      });
+      return null;
+    }
+    const quem = dados.tutorId ?? usuario.sub;
+    const responsavel = await this.prisma.responsavelPet.findFirst({
+      where: { petId, tutorId: quem, ativo: true },
+      select: { tutor: { select: { nome: true } } },
+    });
+    if (!responsavel) {
+      throw Erros.dadosInvalidos(
+        'tutorId',
+        'Escolha um dos responsáveis pelo pet.',
+      );
+    }
+    await this.prisma.tarefaDoDia.upsert({
+      where: id,
+      create: { petId, data, chave: dados.chave, tutorId: quem },
+      update: { tutorId: quem, definidoEm: new Date() },
+    });
+    if (quem !== usuario.sub) {
+      await this.avisar(
+        quem,
+        petId,
+        'Uma tarefa para você',
+        `${await this.primeiroNomeDe(usuario.sub)} pediu que você faça ${await this.tituloDaTarefa(dados.chave)} de ${await this.nomeDoPet(petId)} hoje.`,
+        agora,
+      );
+    }
+    return {
+      tutorId: quem,
+      nome: responsavel.tutor.nome.split(' ')[0],
+      souEu: quem === usuario.sub,
+    };
+  }
+
+  /** Aviso na hora para outra pessoa da família (no celular e na lista de avisos do app). */
+  private async avisar(
+    tutorId: string,
+    petId: string,
+    titulo: string,
+    mensagem: string,
+    agora: Date,
+  ) {
+    await this.prisma.notificacao.create({
+      data: {
+        destinatarioId: tutorId,
+        titulo,
+        mensagem,
+        canal: 'PUSH',
+        dataProgramada: agora,
+        status: 'AGENDADA',
+        tentativas: 0,
+        origemTipo: 'ROTINA',
+        origemId: petId,
+      },
+    });
+  }
+
+  private async primeiroNomeDe(tutorId: string) {
+    const t = await this.prisma.tutor.findUnique({
+      where: { id: tutorId },
+      select: { nome: true },
+    });
+    return t?.nome.split(' ')[0] ?? 'Alguém da família';
+  }
+
+  private async nomeDoPet(petId: string) {
+    const p = await this.prisma.pet.findUnique({
+      where: { id: petId },
+      select: { nome: true },
+    });
+    return p?.nome ?? 'o pet';
+  }
+
+  private async tituloDaTarefa(chave: string) {
+    // TIPO:id:quando (o "quando" pode ter dois-pontos, como em 19:00 ou no instante ISO).
+    const i = chave.indexOf(':');
+    const j = chave.indexOf(':', i + 1);
+    const tipo = chave.slice(0, i);
+    const id = chave.slice(i + 1, j);
+    const quando = chave.slice(j + 1);
+    if (tipo === 'ROTINA') {
+      const r = await this.prisma.rotina.findUnique({
+        where: { id },
+        select: { titulo: true },
+      });
+      return `${r?.titulo ?? 'a tarefa'}${quando ? ` das ${quando}` : ''}`;
+    }
+    const t = await this.prisma.tratamentoMedicamentoso.findUnique({
+      where: { id },
+      select: { medicamento: true },
+    });
+    const hora = quando
+      ? new Date(quando).toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'America/Sao_Paulo',
+        })
+      : '';
+    return `a dose de ${t?.medicamento ?? 'remédio'}${hora ? ` das ${hora}` : ''}`;
   }
 
   /** "Dei": registra a dose do remédio e quem deu. */
@@ -390,7 +615,11 @@ export class HojeTutorService {
       usuario,
       t.registroClinico.petId,
     );
-    if (nivel !== 'RESPONSAVEL_PRINCIPAL' && nivel !== 'RESPONSAVEL') {
+    if (
+      nivel !== 'RESPONSAVEL_PRINCIPAL' &&
+      nivel !== 'RESPONSAVEL' &&
+      nivel !== 'CUIDADOR'
+    ) {
       throw Erros.naoEncontrado('Tratamento não encontrado');
     }
     const quando = new Date(previstaPara);
@@ -426,7 +655,11 @@ export class HojeTutorService {
       usuario,
       t.registroClinico.petId,
     );
-    if (nivel !== 'RESPONSAVEL_PRINCIPAL' && nivel !== 'RESPONSAVEL') {
+    if (
+      nivel !== 'RESPONSAVEL_PRINCIPAL' &&
+      nivel !== 'RESPONSAVEL' &&
+      nivel !== 'CUIDADOR'
+    ) {
       throw Erros.naoEncontrado('Tratamento não encontrado');
     }
     await this.prisma.doseRegistrada.deleteMany({

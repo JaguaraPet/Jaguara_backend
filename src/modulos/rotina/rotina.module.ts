@@ -11,6 +11,12 @@ import { CalendarioExternoController } from './http/calendario-externo.controlle
 import { EventosController } from './http/eventos.controller';
 import { RotinasController } from './http/rotinas.controller';
 import { HojeTutorService } from './aplicacao/hoje-tutor.service';
+import { PesoService } from './aplicacao/peso.service';
+import { PesoController } from './http/peso.controller';
+import { PasseiosService } from './aplicacao/passeios.service';
+import { PasseiosController } from './http/passeios.controller';
+import { RacaoService } from './aplicacao/racao.service';
+import { RacaoController } from './http/racao.controller';
 import { RotinasService } from './aplicacao/rotinas.service';
 import {
   CalendarioGoogle,
@@ -25,6 +31,9 @@ import {
     AlimentacaoController,
     CalendarioExternoController,
     RotinasController,
+    PesoController,
+    PasseiosController,
+    RacaoController,
   ],
   providers: [
     EventosService,
@@ -32,6 +41,9 @@ import {
     CalendarioExternoService,
     RotinasService,
     HojeTutorService,
+    PesoService,
+    PasseiosService,
+    RacaoService,
     {
       // Sem as credenciais do Google, o calendário é simulado (desenvolvimento e testes).
       provide: PROVEDOR_CALENDARIO,

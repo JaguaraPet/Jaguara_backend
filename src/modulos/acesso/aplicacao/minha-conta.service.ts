@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Injectable, Optional } from '@nestjs/common';
+import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
+import { chaveDaFotoDaConta, problemaNaFoto } from '../../pet/dominio/pet';
 
 export interface MinhaConta {
   id: string;
@@ -12,6 +15,8 @@ export interface MinhaConta {
   telefone?: string;
   cargo?: string;
   empresaNome?: string;
+  /** URL de leitura da foto de perfil (6 horas), quando há foto. */
+  fotoUrl?: string;
 }
 
 export interface DadosMinhaConta {
@@ -26,7 +31,10 @@ export interface DadosMinhaConta {
  */
 @Injectable()
 export class MinhaContaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly armazenamento?: Armazenamento,
+  ) {}
 
   async ler(usuario: UsuarioAutenticado): Promise<MinhaConta> {
     const conta = await this.prisma.usuario.findUnique({
@@ -34,6 +42,7 @@ export class MinhaContaService {
       select: {
         email: true,
         telefone: true,
+        fotoUrl: true,
         tutor: { select: { nome: true } },
         funcionarioEnterprise: {
           select: {
@@ -62,7 +71,38 @@ export class MinhaContaService {
       empresaNome:
         conta.funcionarioEnterprise?.empresa.nomeFantasia ??
         conta.empresaEnterprise?.nomeFantasia,
+      fotoUrl:
+        conta.fotoUrl && this.armazenamento
+          ? this.armazenamento.urlLeitura(conta.fotoUrl, new Date(), 6 * 3600)
+          : undefined,
     };
+  }
+
+  /** Prepara o envio da foto de perfil: devolve a URL para o app enviar o arquivo. */
+  async prepararFoto(
+    usuario: UsuarioAutenticado,
+    arquivo: { nomeArquivo: string; tamanhoBytes: number },
+  ): Promise<{ urlEnvio: string }> {
+    const problema = problemaNaFoto(arquivo.nomeArquivo, arquivo.tamanhoBytes);
+    if (problema) throw Erros.dadosInvalidos('nomeArquivo', problema);
+    if (!this.armazenamento) throw Erros.naoEncontrado('Armazenamento');
+    const chave = chaveDaFotoDaConta(
+      usuario.sub,
+      randomUUID(),
+      arquivo.nomeArquivo,
+    );
+    await this.prisma.usuario.update({
+      where: { id: usuario.sub },
+      data: { fotoUrl: chave },
+    });
+    return { urlEnvio: this.armazenamento.urlEnvio(chave) };
+  }
+
+  async removerFoto(usuario: UsuarioAutenticado): Promise<void> {
+    await this.prisma.usuario.update({
+      where: { id: usuario.sub },
+      data: { fotoUrl: null },
+    });
   }
 
   async atualizar(

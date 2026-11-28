@@ -55,7 +55,7 @@ describe('CatalogoAcessoService', () => {
     expect(prisma.perfilAcesso.create).not.toHaveBeenCalled();
   });
 
-  it('deve criar os perfis Proprietário, Atendente e Profissional para uma empresa nova (RN20)', async () => {
+  it('deve criar os perfis Proprietário, Administrador, Atendente e Profissional para uma empresa nova (RN20)', async () => {
     const { prisma, servico } = criar();
     await servico.criarPerfisDaEmpresa('e1');
     const nomes = prisma.perfilAcesso.create.mock.calls.map(
@@ -63,6 +63,7 @@ describe('CatalogoAcessoService', () => {
     );
     expect(nomes.map((d) => d.nome)).toEqual([
       'Proprietário',
+      'Administrador',
       'Atendente',
       'Profissional',
     ]);

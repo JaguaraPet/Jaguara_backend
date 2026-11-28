@@ -59,6 +59,29 @@ describe('Criador de rotinas e tela Hoje do tutor (API)', () => {
     );
   });
 
+  it('deve mostrar a rotina de pesagem no dia com a ação de pesar', async () => {
+    const modelos = await como(
+      tokenAna,
+      http().get('/v1/rotinas/modelos'),
+    ).expect(200);
+    expect((modelos.body as { tipo: string }[]).map((m) => m.tipo)).toContain(
+      'PESAGEM',
+    );
+    const criada = await como(
+      tokenAna,
+      http().post(`/v1/pets/${petId}/rotinas`),
+    )
+      .send({ titulo: 'Pesar o pet', tipo: 'PESAGEM', frequencia: 'DIARIA' })
+      .expect(201);
+    const id = (criada.body as { id: string }).id;
+    const hoje = await como(tokenAna, http().get('/v1/tutor/hoje')).expect(200);
+    const item = (
+      hoje.body as { pets: { itens: { id: string; acao?: string }[] }[] }
+    ).pets[0].itens.find((i) => i.id === id);
+    expect(item?.acao).toBe('PESAR');
+    await como(tokenAna, http().delete(`/v1/rotinas/${id}`)).expect(204);
+  });
+
   it('deve criar a rotina, programar os lembretes e recusar regra incompleta', async () => {
     await como(tokenAna, http().post(`/v1/pets/${petId}/rotinas`))
       .send({ titulo: 'Escovar', tipo: 'ESCOVACAO', frequencia: 'SEMANAL' })
@@ -204,5 +227,128 @@ describe('Criador de rotinas e tela Hoje do tutor (API)', () => {
       hoje.body as { pets: { responsaveis: { nome: string }[] }[] }
     ).pets[0].responsaveis.map((r) => r.nome);
     expect(responsaveis).toContain('Ana');
+  });
+
+  it('deve escolher quem da família faz uma tarefa de hoje e avisar a pessoa', async () => {
+    const bia = await prisma.tutor.findFirstOrThrow({ where: { nome: 'Bia' } });
+    const passeio = await como(
+      tokenAna,
+      http().post(`/v1/pets/${petId}/rotinas`),
+    )
+      .send({
+        titulo: 'Passeio da noite',
+        tipo: 'PASSEIO',
+        frequencia: 'DIARIA',
+        horarios: ['23:30'],
+      })
+      .expect(201);
+    type Item = {
+      id: string;
+      chave: string;
+      responsavel: { nome: string; souEu: boolean } | null;
+    };
+    const itensDe = async (token: string) =>
+      (
+        (await como(token, http().get('/v1/tutor/hoje')).expect(200)).body as {
+          pets: { itens: Item[] }[];
+        }
+      ).pets[0].itens;
+    const item = (await itensDe(tokenAna)).find(
+      (i) => i.id === (passeio.body as { id: string }).id,
+    )!;
+    expect(item.responsavel).toBeNull();
+
+    await como(tokenAna, http().put(`/v1/pets/${petId}/tarefas-do-dia`))
+      .send({ chave: item.chave, tutorId: bia.id })
+      .expect(200);
+    const daBia = (await itensDe(tokenBia)).find(
+      (i) => i.chave === item.chave,
+    )!;
+    expect(daBia.responsavel).toMatchObject({ nome: 'Bia', souEu: true });
+    expect(
+      await prisma.notificacao.count({
+        where: { destinatarioId: bia.id, titulo: 'Uma tarefa para você' },
+      }),
+    ).toBe(1);
+
+    // Devolver: a tarefa volta a ser de quem cuida do dia.
+    await como(tokenBia, http().put(`/v1/pets/${petId}/tarefas-do-dia`))
+      .send({ chave: item.chave, limpar: true })
+      .expect(200);
+    expect(
+      (await itensDe(tokenAna)).find((i) => i.chave === item.chave)!
+        .responsavel,
+    ).toBeNull();
+    await como(tokenAna, http().put(`/v1/pets/${petId}/tarefas-do-dia`))
+      .send({ chave: 'qualquer coisa' })
+      .expect(422);
+  });
+
+  it('deve mostrar a foto de perfil de cada pessoa da família no dia', async () => {
+    const envio = await como(tokenBia, http().post('/v1/conta/foto'))
+      .send({ nomeArquivo: 'bia.png', tamanhoBytes: 2048 })
+      .expect(201);
+    expect((envio.body as { urlEnvio: string }).urlEnvio).toContain('contas/');
+    const hoje = await como(tokenAna, http().get('/v1/tutor/hoje')).expect(200);
+    const responsaveis = (
+      hoje.body as {
+        pets: { responsaveis: { nome: string; fotoUrl: string | null }[] }[];
+      }
+    ).pets[0].responsaveis;
+    expect(responsaveis.find((r) => r.nome === 'Bia')?.fotoUrl).toContain(
+      'contas/',
+    );
+    expect(responsaveis.find((r) => r.nome === 'Ana')?.fotoUrl).toBeNull();
+    await como(tokenBia, http().delete('/v1/conta/foto')).expect(204);
+    const conta = await como(tokenBia, http().get('/v1/conta')).expect(200);
+    expect((conta.body as { fotoUrl?: string }).fotoUrl).toBeUndefined();
+  });
+
+  it('deve guardar a curva de peso, um peso por dia, e levar o último ao cadastro do pet', async () => {
+    const hoje = hojeBrasilia();
+    const antes = new Date(Date.parse(hoje) - 30 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await como(tokenAna, http().post(`/v1/pets/${petId}/pesos`))
+      .send({ pesoKg: 4, data: antes })
+      .expect(201);
+    await como(tokenAna, http().post(`/v1/pets/${petId}/pesos`))
+      .send({ pesoKg: 4.3 })
+      .expect(201);
+    // Pesar de novo no mesmo dia troca o peso daquele dia.
+    const hojeSalvo = await como(
+      tokenAna,
+      http().post(`/v1/pets/${petId}/pesos`),
+    )
+      .send({ pesoKg: 4.4, observacao: 'depois do banho' })
+      .expect(201);
+    expect(hojeSalvo.body).toMatchObject({
+      data: hoje,
+      pesoKg: 4.4,
+      quem: 'Ana',
+    });
+    const lista = await como(
+      tokenAna,
+      http().get(`/v1/pets/${petId}/pesos`),
+    ).expect(200);
+    const pesos = (lista.body as { pesos: { data: string; pesoKg: number }[] })
+      .pesos;
+    expect(pesos.map((p) => [p.data, p.pesoKg])).toEqual([
+      [antes, 4],
+      [hoje, 4.4],
+    ]);
+    const pet = await prisma.pet.findUniqueOrThrow({ where: { id: petId } });
+    expect(pet.pesoKg?.toNumber()).toBe(4.4);
+    await como(tokenAna, http().post(`/v1/pets/${petId}/pesos`))
+      .send({ pesoKg: 4, data: '2999-01-01' })
+      .expect(422);
+    await como(
+      tokenAna,
+      http().delete(
+        `/v1/pets/${petId}/pesos/${(hojeSalvo.body as { id: string }).id}`,
+      ),
+    ).expect(204);
+    const depois = await prisma.pet.findUniqueOrThrow({ where: { id: petId } });
+    expect(depois.pesoKg?.toNumber()).toBe(4);
   });
 });

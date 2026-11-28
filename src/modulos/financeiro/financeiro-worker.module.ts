@@ -1,3 +1,5 @@
+import { CredenciaisPagamentoService } from './aplicacao/credenciais-pagamento.service';
+import { ContasService } from './aplicacao/contas.service';
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../compartilhado/prisma/prisma.module';
@@ -6,6 +8,7 @@ import { NotificacaoModule } from '../notificacao/notificacao.module';
 import { PoliticaAcessoPet } from '../pet/aplicacao/politica-acesso-pet';
 import { AssinaturasService } from './aplicacao/assinaturas.service';
 import { PagamentosService } from './aplicacao/pagamentos.service';
+import { PlanosClienteService } from './aplicacao/planos-cliente.service';
 import { PlanosEmpresaService } from './aplicacao/planos-empresa.service';
 import { RecebimentosService } from './aplicacao/recebimentos.service';
 import { provedorGatewayAssinaturas } from './infra/gateway-assinaturas';
@@ -26,12 +29,15 @@ import {
     BullModule.registerQueue({ name: FILA_ROTINAS_FINANCEIRO }),
   ],
   providers: [
+    ContasService,
     CanalTempoReal,
     PoliticaAcessoPet,
     PagamentosService,
     AssinaturasService,
     RecebimentosService,
     PlanosEmpresaService,
+    PlanosClienteService,
+    CredenciaisPagamentoService,
     provedorGatewayAssinaturas,
     provedorGateway,
     ReconciliacaoPagamentosProcessor,

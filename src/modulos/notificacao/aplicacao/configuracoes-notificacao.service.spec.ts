@@ -10,8 +10,8 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
     id: 'c1',
     usuarioId: 'u1',
     tipoEvento: 'MEDICAMENTO' as const,
-    canal: 'EMAIL' as const,
-    antecedenciaMinutos: 30,
+    canais: ['EMAIL' as const],
+    antecedencias: [30],
     ativa: true,
   };
 
@@ -35,6 +35,10 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
             status: 'AGENDADA',
           },
         ]),
+        findUnique: jest.fn(),
+        create: jest.fn((a: { data: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'n2', dataEnvio: null, ...a.data }),
+        ),
         createMany: jest.fn().mockResolvedValue({ count: 1 }),
         updateMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
@@ -66,45 +70,110 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
     expect(lista).toHaveLength(9);
     expect(lista).toContainEqual({
       tipoEvento: 'MEDICAMENTO',
-      canal: 'EMAIL',
-      antecedenciaMinutos: 30,
+      canais: ['EMAIL'],
+      antecedencias: [30],
       ativa: true,
     });
     expect(lista).toContainEqual(
-      expect.objectContaining({ tipoEvento: 'VACINA', canal: 'PUSH' }),
+      expect.objectContaining({
+        tipoEvento: 'VACINA',
+        canais: ['PUSH'],
+        antecedencias: [1440],
+      }),
     );
   });
 
   it('deve criar ou atualizar e recusar SMS e antecedência fora do limite', async () => {
     const { prisma, configuracoes } = montar();
     const dados = {
-      canal: 'PUSH' as const,
-      antecedenciaMinutos: 30,
+      canais: ['PUSH' as const, 'EMAIL' as const, 'PUSH' as const],
+      antecedencias: [0, 1440, 60, 0],
       ativa: true,
     };
     await configuracoes.salvar(usuario, 'MEDICAMENTO', dados);
-    expect(prisma.configuracaoNotificacao.create).toHaveBeenCalled();
+    // Sem repetição e do aviso mais cedo para o mais tarde.
+    expect(prisma.configuracaoNotificacao.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        canais: ['PUSH', 'EMAIL'],
+        antecedencias: [1440, 60, 0],
+      }) as unknown,
+    });
     prisma.configuracaoNotificacao.findFirst.mockResolvedValueOnce(config);
     await configuracoes.salvar(usuario, 'MEDICAMENTO', dados);
     expect(prisma.configuracaoNotificacao.update).toHaveBeenCalled();
     expect(
       await codigo(
-        configuracoes.salvar(usuario, 'VACINA', { ...dados, canal: 'SMS' }),
+        configuracoes.salvar(usuario, 'VACINA', { ...dados, canais: ['SMS'] }),
       ),
     ).toBe('DADOS_INVALIDOS');
     expect(
       await codigo(
         configuracoes.salvar(usuario, 'VACINA', {
           ...dados,
-          antecedenciaMinutos: 99_999,
+          antecedencias: [99_999],
         }),
+      ),
+    ).toBe('DADOS_INVALIDOS');
+    expect(
+      await codigo(
+        configuracoes.salvar(usuario, 'VACINA', {
+          ...dados,
+          antecedencias: [0, 5, 10, 15, 20, 25],
+        }),
+      ),
+    ).toBe('DADOS_INVALIDOS');
+    expect(
+      await codigo(
+        configuracoes.salvar(usuario, 'VACINA', { ...dados, canais: [] }),
       ),
     ).toBe('DADOS_INVALIDOS');
     await expect(configuracoes.notificacoes(usuario)).resolves.toHaveLength(1);
   });
 
-  it('CT-31-01: deve agendar com o canal e a antecedência do destinatário', async () => {
+  it('deve adiar só um aviso já recebido, do próprio usuário, de 5 min a 1 dia', async () => {
+    const { prisma, configuracoes } = montar();
+    const agora = new Date('2026-11-26T22:00:00Z');
+    const recebido = {
+      id: 'n1',
+      destinatarioId: 'u1',
+      titulo: 'Remédio',
+      mensagem: 'Dose das 19h',
+      canal: 'PUSH',
+      origemTipo: 'TRATAMENTO',
+      origemId: 'tr1',
+      status: 'ENVIADA',
+    };
+    prisma.notificacao.findUnique.mockResolvedValue(recebido);
+    const adiada = await configuracoes.adiar(usuario, 'n1', 15, agora);
+    expect(adiada).toMatchObject({
+      status: 'AGENDADA',
+      dataProgramada: '2026-11-26T22:15:00.000Z',
+      titulo: 'Remédio',
+    });
+    expect(await codigo(configuracoes.adiar(usuario, 'n1', 2, agora))).toBe(
+      'DADOS_INVALIDOS',
+    );
+    prisma.notificacao.findUnique.mockResolvedValue({
+      ...recebido,
+      status: 'AGENDADA',
+    });
+    expect(await codigo(configuracoes.adiar(usuario, 'n1', 15, agora))).toBe(
+      'AVISO_NAO_ENTREGUE',
+    );
+    prisma.notificacao.findUnique.mockResolvedValue({
+      ...recebido,
+      destinatarioId: 'outra',
+    });
+    expect(await codigo(configuracoes.adiar(usuario, 'n1', 15, agora))).toBe(
+      'NAO_ENCONTRADO',
+    );
+  });
+
+  it('CT-31-01: deve agendar um aviso por horário e por canal do destinatário', async () => {
     const { prisma, agenda } = montar();
+    prisma.configuracaoNotificacao.findMany.mockResolvedValueOnce([
+      { ...config, canais: ['EMAIL', 'PUSH'], antecedencias: [60, 30] },
+    ]);
     const dose = new Date(Date.now() + 86_400_000);
     await agenda.agendar([
       {
@@ -117,12 +186,13 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
         origemId: 'tr1',
       },
     ]);
+    const hora = (m: number) => new Date(dose.getTime() - m * 60_000);
     expect(prisma.notificacao.createMany).toHaveBeenCalledWith({
       data: [
-        expect.objectContaining({
-          canal: 'EMAIL',
-          dataProgramada: new Date(dose.getTime() - 30 * 60_000),
-        }),
+        expect.objectContaining({ canal: 'EMAIL', dataProgramada: hora(60) }),
+        expect.objectContaining({ canal: 'PUSH', dataProgramada: hora(60) }),
+        expect.objectContaining({ canal: 'EMAIL', dataProgramada: hora(30) }),
+        expect.objectContaining({ canal: 'PUSH', dataProgramada: hora(30) }),
       ],
     });
     await expect(agenda.agendar([])).resolves.toBe(0);

@@ -4,6 +4,7 @@ import type { Ambiente } from '../../../compartilhado/config/ambiente';
 import { Cifragem } from '../../../compartilhado/cripto/cifragem';
 import type { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { taxaDaPlataforma } from '../dominio/pagamento';
+import type { CredenciaisPagamentoService } from './credenciais-pagamento.service';
 import { RecebimentosService } from './recebimentos.service';
 
 const CHAVE = Buffer.alloc(32, 7).toString('base64');
@@ -23,6 +24,11 @@ describe('RecebimentosService (marketplace do Mercado Pago)', () => {
         upsert: jest.fn().mockResolvedValue({}),
         update: jest.fn(),
         deleteMany: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      assinaturaCliente: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
     };
     const config = {
@@ -36,15 +42,28 @@ describe('RecebimentosService (marketplace do Mercado Pago)', () => {
           })[c],
       ),
     } as unknown as ConfigService<Ambiente, true>;
+    // Credenciais da conta do Jaguara: com token (real) ou sem (simulado).
+    const credenciais = {
+      atual: jest.fn().mockResolvedValue({
+        accessToken: valores.MP_ACCESS_TOKEN,
+        clientId: valores.MP_CLIENT_ID,
+        clientSecret: valores.MP_CLIENT_SECRET,
+        taxaPlataforma: 2,
+        origem: valores.MP_ACCESS_TOKEN ? 'SERVIDOR' : 'NENHUMA',
+      }),
+      simulado: jest.fn().mockResolvedValue(!valores.MP_ACCESS_TOKEN),
+    };
     return {
       prisma,
       servico: new RecebimentosService(
         prisma as unknown as PrismaService,
         config,
+        credenciais as unknown as CredenciaisPagamentoService,
       ),
     };
   };
   const comMarketplace = {
+    MP_ACCESS_TOKEN: 'APP_USR-jaguara',
     MP_CLIENT_ID: 'app',
     MP_CLIENT_SECRET: 'segredo',
     URL_API_PUBLICA: 'https://api.x',
@@ -57,16 +76,26 @@ describe('RecebimentosService (marketplace do Mercado Pago)', () => {
     expect(taxaDaPlataforma(99.9, 0)).toBe(0);
   });
 
-  it('sem a aplicação de marketplace, não conecta e cobra pela conta da plataforma', async () => {
+  it('no modo simulado não conecta, aprova sem vendedor e deixa o tutor pagar pelo app', async () => {
     const { servico } = criar({});
-    expect(servico.marketplaceAtivo).toBe(false);
-    expect(() => servico.conectar(empresa, 'e1')).toThrow();
+    await expect(servico.conectar(empresa, 'e1')).rejects.toMatchObject({
+      codigo: 'RECEBIMENTO_INDISPONIVEL',
+    });
     await expect(servico.vendedor('e1', 60)).resolves.toBeNull();
+    await expect(servico.recebePeloApp('e1')).resolves.toBe(true);
+  });
+
+  it('com conta real, empresa sem Mercado Pago não recebe pelo app (o dinheiro nunca cai no Jaguara)', async () => {
+    const { servico } = criar({ MP_ACCESS_TOKEN: 'APP_USR-jaguara' });
+    await expect(servico.recebePeloApp('e1')).resolves.toBe(false);
+    await expect(servico.vendedor('e1', 60)).rejects.toMatchObject({
+      codigo: 'EMPRESA_SEM_RECEBIMENTO',
+    });
   });
 
   it('deve conectar pela autorização, guardar o token cifrado e cobrar em nome da empresa', async () => {
     const { servico, prisma } = criar(comMarketplace);
-    const { urlAutorizacao } = servico.conectar(empresa, 'e1');
+    const { urlAutorizacao } = await servico.conectar(empresa, 'e1');
     const url = new URL(urlAutorizacao);
     expect(url.origin).toBe('https://auth.mercadopago.com');
     expect(url.searchParams.get('redirect_uri')).toBe(

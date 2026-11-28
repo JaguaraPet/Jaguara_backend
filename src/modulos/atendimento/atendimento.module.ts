@@ -4,6 +4,12 @@ import { LembretesAgendamentoService } from './aplicacao/lembretes-agendamento.s
 import { ResumoDoDiaService } from './aplicacao/resumo-do-dia.service';
 import { ResumoDoDiaController } from './http/resumo-do-dia.controller';
 import { Module } from '@nestjs/common';
+import { ContasService } from '../financeiro/aplicacao/contas.service';
+import { EstadiasService } from './aplicacao/estadias.service';
+import { PedidosService } from './aplicacao/pedidos.service';
+import { ProdutosService } from './aplicacao/produtos.service';
+import { EstadiasController } from './http/estadias.controller';
+import { LojaController } from './http/loja.controller';
 import { AvaliacoesService } from './aplicacao/avaliacoes.service';
 import { AvaliacoesController } from './http/avaliacoes.controller';
 import { criarGeocodificador, Geocodificador } from './infra/geocodificador';
@@ -44,6 +50,8 @@ import { SolicitacoesController } from './http/solicitacoes.controller';
     ResumoDoDiaController,
     PerfilPublicoController,
     AvaliacoesController,
+    LojaController,
+    EstadiasController,
   ],
   providers: [
     CatalogoService,
@@ -58,6 +66,10 @@ import { SolicitacoesController } from './http/solicitacoes.controller';
     LembretesAgendamentoService,
     PerfilPublicoService,
     AvaliacoesService,
+    ProdutosService,
+    PedidosService,
+    EstadiasService,
+    ContasService,
     { provide: Geocodificador, useFactory: criarGeocodificador },
   ],
   exports: [CatalogoService, ClientesService, HorariosService],

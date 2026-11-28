@@ -1,3 +1,5 @@
+import { hojeBrasilia } from '../../notificacao/dominio/lembretes';
+import { resumoDoCio } from '../dominio/cio';
 import { Injectable } from '@nestjs/common';
 import { garantirMesmaEmpresa } from '../../../compartilhado/auth/escopo-empresa';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
@@ -5,7 +7,12 @@ import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { idadeEmAnos } from '../../pet/dominio/pet';
-import { motivosDoVinculo, secoesLiberadas } from '../dominio/perfil-empresa';
+import { tituloDoSintoma } from '../dominio/sintoma';
+import {
+  motivosDoVinculo,
+  regraDaRotina,
+  secoesLiberadas,
+} from '../dominio/perfil-empresa';
 import type { MotivoVinculo, SecaoPerfil } from '../dominio/perfil-empresa';
 
 export interface PetVinculado {
@@ -59,7 +66,13 @@ export class PetsVinculadosService {
   }
 
   /** CT-22-01 e CT-22-02: o perfil com as seções que o tutor liberou (RN26). */
-  async perfil(usuario: UsuarioAutenticado, empresaId: string, petId: string) {
+  async perfil(
+    usuario: UsuarioAutenticado,
+    empresaId: string,
+    petId: string,
+    /** Histórico completo (a janela de cada cartão): sem o corte de 7 e 90 dias, e com cada passeio. */
+    completo = false,
+  ) {
     this.garantirAcesso(usuario, empresaId);
     const agora = new Date();
     const pet = await this.prisma.pet.findUnique({
@@ -74,7 +87,21 @@ export class PetsVinculadosService {
     }
     const clinico = { petId, valido: true };
     const liberada = (s: SecaoPerfil) => vinculado.secoes.includes(s);
-    const [vacinas, exames, medicamentos, alergias] = await Promise.all([
+    const semanaPassada = new Date(agora.getTime() - 7 * 86_400_000);
+    const anoPassado = new Date(agora.getTime() - 365 * 86_400_000);
+    const [
+      vacinas,
+      exames,
+      medicamentos,
+      alergias,
+      pesos,
+      plano,
+      refeicoes,
+      rotinas,
+      sintomas,
+      cios,
+      passeios,
+    ] = await Promise.all([
       liberada('vacinas')
         ? this.prisma.vacinacao.findMany({
             where: { registroClinico: clinico },
@@ -96,9 +123,90 @@ export class PetsVinculadosService {
       liberada('alergias')
         ? this.prisma.alergiaRestricao.findMany({ where: { petId } })
         : null,
+      // Dia a dia: só com o escopo que o tutor liberou, e só para ler.
+      liberada('peso')
+        ? this.prisma.registroPeso.findMany({
+            where: { petId },
+            orderBy: { data: 'asc' },
+            include: { empresa: { select: { nomeFantasia: true } } },
+          })
+        : null,
+      liberada('alimentacao')
+        ? this.prisma.planoAlimentar.findFirst({
+            where: { petId, ativo: true },
+            orderBy: { criadoEm: 'desc' },
+          })
+        : null,
+      liberada('alimentacao')
+        ? this.prisma.registroAlimentacao.findMany({
+            where: {
+              petId,
+              dataHora: { gte: completo ? anoPassado : semanaPassada },
+            },
+            orderBy: { dataHora: 'desc' },
+            take: completo ? 1000 : 50,
+          })
+        : null,
+      liberada('rotinas')
+        ? this.prisma.rotina.findMany({
+            where: { petId, ativa: true },
+            orderBy: { titulo: 'asc' },
+          })
+        : null,
+      // Sintomas dos últimos 90 dias, com a foto (só com o escopo SINTOMAS).
+      liberada('sintomas')
+        ? this.prisma.registroSintoma.findMany({
+            where: {
+              petId,
+              ...(completo
+                ? {}
+                : {
+                    dataHora: {
+                      gte: new Date(agora.getTime() - 90 * 86_400_000),
+                    },
+                  }),
+            },
+            orderBy: { dataHora: 'desc' },
+            take: completo ? 500 : 50,
+          })
+        : null,
+      liberada('cio')
+        ? this.prisma.registroCio.findMany({
+            where: { petId },
+            orderBy: { inicio: 'desc' },
+            take: completo ? 100 : 12,
+          })
+        : null,
+      // Passeios da semana: só o resumo (o trajeto mostra onde a família mora).
+      liberada('rotinas')
+        ? this.prisma.passeio.findMany({
+            where: {
+              petId,
+              inicio: { gte: completo ? anoPassado : semanaPassada },
+            },
+            orderBy: { inicio: 'desc' },
+            take: completo ? 500 : undefined,
+            select: {
+              inicio: true,
+              duracaoSegundos: true,
+              distanciaMetros: true,
+            },
+          })
+        : null,
     ]);
+    // Turma da creche em que a empresa pôs o pet (a diária usa o horário dela).
+    const turma = await this.prisma.petTurma.findFirst({
+      where: {
+        petId,
+        recurso: { empresaId, tipo: 'TURMA', excluidoEm: null },
+      },
+      include: { recurso: { select: { id: true, nome: true } } },
+    });
     return {
       ...vinculado,
+      ...(turma
+        ? { turma: { id: turma.recurso.id, nome: turma.recurso.nome } }
+        : {}),
       vacinas: vacinas?.map((v) => ({
         nomeVacina: v.nomeVacina,
         dataAplicacao: dia(v.dataAplicacao),
@@ -121,6 +229,79 @@ export class PetsVinculadosService {
         tipo: a.tipo,
         descricao: a.descricao,
         gravidade: a.gravidade,
+      })),
+      pesos: pesos?.map((p) => ({
+        data: dia(p.data),
+        pesoKg: p.pesoKg.toNumber(),
+        origem: p.empresaId ? ('EMPRESA' as const) : ('FAMILIA' as const),
+        ...(p.empresa ? { quem: p.empresa.nomeFantasia } : {}),
+      })),
+      alimentacao: refeicoes
+        ? {
+            plano: plano
+              ? {
+                  alimento: plano.alimento,
+                  metaDiariaGramas: plano.metaDiariaGramas.toNumber(),
+                  limiteDiarioGramas: plano.limiteDiarioGramas?.toNumber(),
+                  refeicoesPorDia: plano.refeicoesPorDia,
+                }
+              : undefined,
+            refeicoes: refeicoes.map((r) => ({
+              dataHora: r.dataHora.toISOString(),
+              alimento: r.alimento,
+              quantidadeGramas: r.quantidadeGramas.toNumber(),
+            })),
+          }
+        : undefined,
+      rotinas: rotinas?.map((r) => ({
+        titulo: r.titulo,
+        tipo: r.tipo,
+        regra: regraDaRotina(r),
+      })),
+      passeiosDaSemana: passeios
+        ? (() => {
+            const semana = passeios.filter((p) => p.inicio >= semanaPassada);
+            return {
+              passeios: semana.length,
+              metros: semana.reduce((s, p) => s + p.distanciaMetros, 0),
+              segundos: semana.reduce((s, p) => s + p.duracaoSegundos, 0),
+            };
+          })()
+        : undefined,
+      // No histórico completo, cada passeio (data, tempo e distância), ainda sem o trajeto.
+      ...(completo && passeios
+        ? {
+            passeios: passeios.map((p) => ({
+              inicio: p.inicio.toISOString(),
+              duracaoSegundos: p.duracaoSegundos,
+              distanciaMetros: p.distanciaMetros,
+            })),
+          }
+        : {}),
+      cio: cios
+        ? {
+            ciclos: cios.map((c) => ({
+              inicio: dia(c.inicio),
+              fim: c.fim ? dia(c.fim) : undefined,
+            })),
+            resumo: resumoDoCio(
+              cios.map((c) => ({
+                inicio: dia(c.inicio),
+                fim: c.fim && dia(c.fim),
+              })),
+              hojeBrasilia(agora),
+            ),
+          }
+        : undefined,
+      sintomas: sintomas?.map((s) => ({
+        dataHora: s.dataHora.toISOString(),
+        titulo: tituloDoSintoma(s),
+        intensidade: s.intensidade,
+        descricao: s.descricao ?? undefined,
+        fotoUrl:
+          s.fotoChave && this.armazenamento
+            ? this.armazenamento.urlLeitura(s.fotoChave, agora, 6 * 3600)
+            : undefined,
       })),
     };
   }

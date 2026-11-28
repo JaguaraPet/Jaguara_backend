@@ -139,7 +139,7 @@ describe('UC-19 · Funcionários da empresa (API)', () => {
     ).expect(200);
     const nomes = (resposta.body as { nome: string }[]).map((p) => p.nome);
     expect(nomes).toEqual(
-      expect.arrayContaining(['Atendente', 'Profissional', 'Proprietário']),
+      expect.arrayContaining(['Administrador', 'Atendente', 'Profissional']),
     );
     await comEmpresa(
       http().get(`/v1/empresas/${outraEmpresaId}/perfis`),
@@ -190,9 +190,13 @@ describe('UC-19 · Funcionários da empresa (API)', () => {
     const alterado = await comEmpresa(
       http().patch(`/v1/funcionarios/${funcionario.id}`),
     )
-      .send({ perfilId: perfis['Proprietário'] })
+      .send({ perfilId: perfis['Administrador'] })
       .expect(200);
-    expect(alterado.body).toMatchObject({ perfil: 'Proprietário' });
+    expect(alterado.body).toMatchObject({ perfil: 'Administrador' });
+    // Proprietário é só da conta da empresa: não vai para funcionário.
+    await comEmpresa(http().patch(`/v1/funcionarios/${funcionario.id}`))
+      .send({ perfilId: perfis['Proprietário'] })
+      .expect(422);
     const tokenNovo = await entrar('rafa@exemplo.com');
     await http()
       .get(`/v1/empresas/${empresaId}/funcionarios`)

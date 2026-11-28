@@ -7,7 +7,8 @@ export type EscopoSaude =
   | 'MEDICAMENTOS'
   | 'ALERGIAS'
   | 'DOCUMENTOS'
-  | 'LINHA_DO_TEMPO';
+  | 'LINHA_DO_TEMPO'
+  | 'SINTOMAS';
 export type ModoAcesso = 'ler' | 'editar';
 
 /**
@@ -32,4 +33,21 @@ export function podeAcessarSaude(a: {
   if (a.clienteSemConta) return true;
   if (!a.escopos.includes(a.escopo)) return false;
   return a.modo === 'ler' || a.escopos.includes('EDICAO_CLINICA');
+}
+
+/**
+ * Pet sitter no período: só lê. Remédios sempre (ele dá as doses); vacinas, exames e alergias
+ * com o escopo SAUDE; documentos com o escopo DOCUMENTOS; o resto, não.
+ */
+export function podeOCuidador(
+  escopo: EscopoSaude,
+  modo: ModoAcesso,
+  escoposDoCuidado: string[],
+): boolean {
+  if (modo !== 'ler') return false;
+  if (escopo === 'MEDICAMENTOS') return true;
+  if (escopo === 'VACINAS' || escopo === 'EXAMES' || escopo === 'ALERGIAS')
+    return escoposDoCuidado.includes('SAUDE');
+  if (escopo === 'DOCUMENTOS') return escoposDoCuidado.includes('DOCUMENTOS');
+  return false;
 }

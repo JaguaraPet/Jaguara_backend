@@ -23,10 +23,11 @@ export class PoliticaAcessoPet {
         where: { petId, tutorId: usuario.sub, ativo: true },
         select: { tipo: true },
       });
-      if (!responsavel) return 'NENHUM';
-      return responsavel.tipo === 'PRINCIPAL'
-        ? 'RESPONSAVEL_PRINCIPAL'
-        : 'RESPONSAVEL';
+      if (responsavel)
+        return responsavel.tipo === 'PRINCIPAL'
+          ? 'RESPONSAVEL_PRINCIPAL'
+          : 'RESPONSAVEL';
+      return (await this.cuidado(usuario, petId)) ? 'CUIDADOR' : 'NENHUM';
     }
     if (usuario.empresaId) {
       const agora = new Date();
@@ -52,6 +53,49 @@ export class PoliticaAcessoPet {
       return compartilhado + agendado + cliente > 0 ? 'EMPRESA' : 'NENHUM';
     }
     return 'NENHUM';
+  }
+
+  /**
+   * O cuidado de pet sitter que vale hoje (aceito e dentro do período), com o que ele pode ver
+   * além de rotinas e remédios; null fora do período.
+   */
+  async cuidado(
+    usuario: UsuarioAutenticado,
+    petId: string,
+    agora = new Date(),
+  ): Promise<{ fim: string; escopos: string[] } | null> {
+    if (usuario.tipo !== 'TUTOR') return null;
+    const hoje = new Date(
+      `${agora.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}T00:00:00Z`,
+    );
+    const c = await this.prisma.cuidadoTemporario.findFirst({
+      where: {
+        petId,
+        tutorId: usuario.sub,
+        status: 'ACEITO',
+        inicio: { lte: hoje },
+        fim: { gte: hoje },
+      },
+      select: { fim: true, escopos: true },
+      orderBy: { fim: 'desc' },
+    });
+    return c
+      ? { fim: c.fim.toISOString().slice(0, 10), escopos: c.escopos }
+      : null;
+  }
+
+  /** Responsável ou pet sitter no período (com o escopo pedido, quando há). */
+  async podeCuidar(
+    usuario: UsuarioAutenticado,
+    petId: string,
+    escopo?: string,
+  ): Promise<boolean> {
+    const nivel = await this.nivel(usuario, petId);
+    if (nivel === 'RESPONSAVEL_PRINCIPAL' || nivel === 'RESPONSAVEL')
+      return true;
+    if (nivel !== 'CUIDADOR') return false;
+    if (!escopo) return true;
+    return !!(await this.cuidado(usuario, petId))?.escopos.includes(escopo);
   }
 
   /** Pet de cliente sem conta cadastrado pela empresa (ADR-010): a empresa pode editar. */

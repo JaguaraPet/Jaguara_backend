@@ -4,6 +4,8 @@ import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { AgendaNotificacoesService } from '../../notificacao/aplicacao/agenda-notificacoes.service';
 import { PoliticaAcessoPet } from '../../pet/aplicacao/politica-acesso-pet';
+import { resumoDaConta } from '../../financeiro/dominio/conta';
+import type { SituacaoConta } from '../../financeiro/dominio/conta';
 import { cruzam, fimDoEvento, tipoDaCategoria } from '../dominio/evento';
 import type { TipoEvento } from '../dominio/evento';
 
@@ -18,6 +20,17 @@ export interface Evento {
   origem: 'MANUAL' | 'AGENDAMENTO' | 'CALENDARIO_EXTERNO';
   /** Agendamento com empresa: o responsável já confirmou a presença. */
   confirmado?: boolean;
+  /** Remarcado pela empresa, esperando o tutor aceitar: o horário anterior. */
+  remarcadoDe?: string;
+  /** Hospedagem ou creche: tem diário e entrada e saída de fato. */
+  estadia?: boolean;
+  entradaEm?: string;
+  saidaEm?: string;
+  /** Conta do agendamento: o que falta pagar pelo app (zero quando já foi pago ou é de pacote). */
+  situacaoPagamento?: SituacaoConta;
+  saldo?: number;
+  /** A empresa pede o pagamento pelo app antes do horário. */
+  pagamentoAntecipado?: boolean;
 }
 
 export interface DadosEvento {
@@ -60,16 +73,27 @@ export class EventosService {
         where: {
           petId,
           status: 'AGENDADO',
-          dataHoraInicio: { gte: de, lt: ate },
+          // Também a estadia que começou antes e ainda não terminou.
+          OR: [
+            { dataHoraInicio: { gte: de, lt: ate } },
+            {
+              estadia: true,
+              dataHoraInicio: { lt: de },
+              dataHoraFim: { gt: de },
+            },
+          ],
         },
         include: {
           servico: {
             select: {
               nome: true,
               categoria: true,
-              empresa: { select: { nomeFantasia: true } },
+              empresa: {
+                select: { nomeFantasia: true, pagamentoAntecipado: true },
+              },
             },
           },
+          pagamento: { where: { status: 'ACEITO' }, select: { valor: true } },
         },
       }),
     ]);
@@ -84,6 +108,17 @@ export class EventosService {
         local: a.servico.empresa.nomeFantasia,
         origem: 'AGENDAMENTO',
         confirmado: a.confirmadoEm !== null,
+        remarcadoDe: a.remarcadoDe?.toISOString(),
+        estadia: a.estadia,
+        pagamentoAntecipado: a.servico.empresa.pagamentoAntecipado,
+        entradaEm: a.entradaEm?.toISOString(),
+        saidaEm: a.saidaEm?.toISOString(),
+        ...((c) => ({ situacaoPagamento: c.situacao, saldo: c.saldo }))(
+          resumoDaConta(
+            a.precoContratado.toNumber(),
+            a.pagamento.map((p) => p.valor.toNumber()),
+          ),
+        ),
       })),
     ].sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio));
   }

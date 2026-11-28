@@ -14,6 +14,7 @@ import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { garantirLimiteUsuarios } from '../../financeiro/aplicacao/limites-plano';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { FilaEmailService } from '../../notificacao/aplicacao/fila-email.service';
+import { mesmoNome, PERFIL_PROTEGIDO } from '../dominio/perfis';
 import {
   HORAS_VALIDADE_CONFIRMACAO,
   normalizarEmail,
@@ -77,14 +78,17 @@ export class FuncionariosService {
     return funcionarios.map((f) => this.paraResposta(f));
   }
 
-  /** Perfis que a empresa pode dar aos funcionários (RN20), para o cadastro e a troca de perfil. */
+  /**
+   * Perfis que a empresa pode dar aos funcionários (RN20), para o cadastro e a troca de perfil. O
+   * Proprietário é só da conta da empresa e não aparece; a equipe com acesso total usa o Administrador.
+   */
   async perfis(
     usuario: UsuarioAutenticado,
     empresaId: string,
   ): Promise<PerfilDaEmpresa[]> {
     garantirMesmaEmpresa(usuario, empresaId);
     const perfis = await this.prisma.perfilAcesso.findMany({
-      where: { empresaId },
+      where: { empresaId, NOT: { nome: PERFIL_PROTEGIDO } },
       include: { perfilPermissao: { include: { permissao: true } } },
       orderBy: { nome: 'asc' },
     });
@@ -107,7 +111,7 @@ export class FuncionariosService {
     const cpf = normalizarCpf(dados.cpf);
     if (!cpfValido(cpf))
       throw Erros.dadosInvalidos('cpf', 'CPF inválido. Confira os números.');
-    await this.garantirPerfilDaEmpresa(dados.perfilId, empresaId);
+    await this.garantirPerfilDaEmpresa(usuario, dados.perfilId, empresaId);
     // Limite de usuários do plano e assinatura em dia.
     await garantirLimiteUsuarios(this.prisma, empresaId);
     if (
@@ -223,7 +227,11 @@ export class FuncionariosService {
       });
     }
     if (dados.perfilId) {
-      await this.garantirPerfilDaEmpresa(dados.perfilId, funcionario.empresaId);
+      await this.garantirPerfilDaEmpresa(
+        usuario,
+        dados.perfilId,
+        funcionario.empresaId,
+      );
       await this.prisma.usuario.update({
         where: { id: funcionarioId },
         data: { perfilId: dados.perfilId },
@@ -266,14 +274,40 @@ export class FuncionariosService {
     return funcionario;
   }
 
-  private async garantirPerfilDaEmpresa(perfilId: string, empresaId: string) {
+  /**
+   * O perfil precisa ser da empresa e nunca o Proprietário (é o da conta da empresa). Quem é da
+   * equipe só dá um perfil com permissões que ele mesmo tem: ninguém sobe o próprio acesso pela
+   * conta de um colega. A conta da empresa dá qualquer perfil.
+   */
+  private async garantirPerfilDaEmpresa(
+    usuario: UsuarioAutenticado,
+    perfilId: string,
+    empresaId: string,
+  ) {
     const perfil = await this.prisma.perfilAcesso.findUnique({
       where: { id: perfilId },
+      include: { perfilPermissao: { include: { permissao: true } } },
     });
     if (!perfil || perfil.empresaId !== empresaId) {
       throw Erros.dadosInvalidos(
         'perfilId',
         'Escolha um perfil de acesso da sua empresa.',
+      );
+    }
+    if (mesmoNome(perfil.nome, PERFIL_PROTEGIDO)) {
+      throw Erros.dadosInvalidos(
+        'perfilId',
+        'O perfil Proprietário é só da conta da empresa. Para dar acesso total, use o perfil Administrador.',
+      );
+    }
+    if (usuario.tipo === 'EMPRESA') return;
+    const proprias = new Set(usuario.permissoes);
+    const faltam = perfil.perfilPermissao
+      .map((pp) => pp.permissao.codigo)
+      .filter((codigo) => !proprias.has(codigo));
+    if (faltam.length > 0) {
+      throw Erros.semPermissao(
+        'Esse perfil tem permissões que você não tem. Peça à conta da empresa para dar esse perfil.',
       );
     }
   }

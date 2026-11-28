@@ -57,6 +57,10 @@ describe('AtendimentosService (UC-23)', () => {
           { id: 'outra', empresaId: 'e2', preco: decimal(10) },
         ]),
       },
+      produto: {
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       atendimento: {
         create: jest.fn().mockResolvedValue(gravado),
         findUnique: jest.fn().mockResolvedValue(gravado),
@@ -65,8 +69,22 @@ describe('AtendimentosService (UC-23)', () => {
           observacoesClinicas: 'Otite',
         }),
       },
-      $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      $transaction: jest.fn(),
+      movimentoEstoque: { create: jest.fn().mockResolvedValue({}) },
+      compartilhamentoPet: { count: jest.fn().mockResolvedValue(1) },
+      clientePet: { count: jest.fn().mockResolvedValue(0) },
+      registroPeso: {
+        upsert: jest.fn().mockResolvedValue({}),
+        findFirst: jest.fn().mockResolvedValue({ pesoKg: decimal(29.5) }),
+      },
+      pet: { update: jest.fn().mockResolvedValue({}) },
     };
+    // Transação com função (como no Prisma): roda com o próprio cliente; com lista, todas juntas.
+    prisma.$transaction.mockImplementation((ops: unknown) =>
+      typeof ops === 'function'
+        ? (ops as (tx: typeof prisma) => unknown)(prisma)
+        : Promise.all(ops as Promise<unknown>[]),
+    );
     const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
     const servico = new AtendimentosService(
       prisma as unknown as PrismaService,
@@ -98,6 +116,39 @@ describe('AtendimentosService (UC-23)', () => {
     )[0].data;
     expect(dados.itemAtendimento.create[0].valorUnitario).toBe(60);
     expect(atendimento.total).toBe(60);
+  });
+
+  it('deve levar o peso do atendimento à curva do tutor, marcado como da clínica', async () => {
+    const { prisma, servico } = montar();
+    await servico.registrar(empresa, 'a1', {
+      procedimentosRealizados: 'Consulta',
+      pesoKg: 29.5,
+      itens: [{ servicoId: 'banho', quantidade: 1 }],
+    });
+    expect(prisma.registroPeso.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: {
+          pesoKg: 29.5,
+          empresaId: 'e1',
+          tutorId: null,
+          observacao: null,
+        },
+      }) as unknown,
+    );
+    expect(prisma.pet.update).toHaveBeenCalled();
+    // Sem a edição clínica liberada pelo tutor, o peso não vai para o app.
+    prisma.compartilhamentoPet.count.mockResolvedValueOnce(0);
+    prisma.atendimento.create.mockClear();
+    expect(
+      await codigo(
+        servico.registrar(empresa, 'a1', {
+          procedimentosRealizados: 'Consulta',
+          pesoKg: 29.5,
+          itens: [{ servicoId: 'banho', quantidade: 1 }],
+        }),
+      ),
+    ).toBe('SEM_PERMISSAO');
+    expect(prisma.atendimento.create).not.toHaveBeenCalled();
   });
 
   it('deve recusar serviço de outra empresa, registro repetido e agendamento inativo', async () => {

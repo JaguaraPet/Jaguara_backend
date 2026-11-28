@@ -15,6 +15,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -47,6 +48,7 @@ const TIPOS = [
   'ESCOVACAO',
   'AREIA',
   'ALIMENTACAO',
+  'PESAGEM',
   'OUTRO',
 ];
 const FREQUENCIAS = ['DIARIA', 'SEMANAL', 'MENSAL', 'INTERVALO_DIAS'];
@@ -114,14 +116,29 @@ export class DoseDto {
   previstaPara: string;
 }
 
-/** Criador de rotinas, rotina do dia e doses dadas (app do tutor). */
-@SomenteTutor()
 export class CuidadorHojeDto {
   @IsOptional()
   @IsUUID()
   tutorId?: string;
 }
 
+export class TarefaDoDiaDto {
+  @IsString({ message: 'Informe a tarefa' })
+  @MaxLength(120)
+  chave: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Escolha um dos responsáveis pelo pet' })
+  tutorId?: string;
+
+  /** Devolve a tarefa para quem cuida do dia. */
+  @IsOptional()
+  @IsBoolean()
+  limpar?: boolean;
+}
+
+/** Criador de rotinas, rotina do dia e doses dadas (app do tutor). */
+@SomenteTutor()
 @Controller()
 export class RotinasController {
   constructor(
@@ -150,6 +167,17 @@ export class RotinasController {
     @Body() dto: CuidadorHojeDto,
   ) {
     return this.hojeTutor.definirCuidador(usuario, petId, dto.tutorId);
+  }
+
+  /** Quem da família faz uma tarefa de hoje; sem ninguém escolhido, é de quem cuida do dia. */
+  @Autenticado()
+  @Put('pets/:petId/tarefas-do-dia')
+  definirResponsavelTarefa(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('petId', ParseUUIDPipe) petId: string,
+    @Body() dto: TarefaDoDiaDto,
+  ) {
+    return this.hojeTutor.definirResponsavelTarefa(usuario, petId, dto);
   }
 
   @Autenticado()

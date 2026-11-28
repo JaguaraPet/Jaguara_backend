@@ -13,6 +13,7 @@ import {
   IsDateString,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -67,6 +68,14 @@ export class AtendimentoEntradaDto {
   @IsOptional()
   @IsDateString({}, { message: 'Informe a data e a hora do atendimento' })
   atendidoEm?: string;
+
+  /** Peso do pet pesado no atendimento: entra na curva de peso do tutor, com a marca da clínica. */
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'Informe o peso em kg, com até duas casas decimais' },
+  )
+  pesoKg?: number;
 }
 
 export class AlteracaoAtendimentoDto {

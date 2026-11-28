@@ -24,9 +24,13 @@ export interface DetalheSolicitacao {
   dataHoraDesejada: string;
   observacoes?: string;
   motivoRecusa?: string;
+  /** Estadia: as diárias pedidas (os adicionais são durante ela). */
+  diarias?: number;
   servico: { id: string; nome: string; preco: number; duracaoMinutos: number };
   empresa: { id: string; nome: string };
   pet: { id: string; nome: string };
+  /** Serviços pedidos para depois do principal, na mesma visita. */
+  adicionais: { nome: string; duracaoMinutos: number; preco: number }[];
   agendamento?: {
     id: string;
     dataHoraInicio: string;
@@ -54,6 +58,12 @@ const incluir = {
     },
   },
   historicoSolicitacao: { orderBy: { dataHora: 'asc' as const } },
+  adicionais: {
+    orderBy: { ordem: 'asc' as const },
+    include: {
+      servico: { select: { nome: true, duracaoMinutos: true, preco: true } },
+    },
+  },
 } as const;
 
 const fmt = (d: Date) =>
@@ -218,6 +228,7 @@ export class AcompanhamentoSolicitacoesService {
       dataHoraDesejada: s.dataHoraDesejada.toISOString(),
       observacoes: s.observacoes ?? undefined,
       motivoRecusa: s.motivoRecusa ?? undefined,
+      diarias: s.diarias ?? undefined,
       servico: {
         id: s.servico.id,
         nome: s.servico.nome,
@@ -229,6 +240,11 @@ export class AcompanhamentoSolicitacoesService {
         nome: s.servico.empresa.nomeFantasia,
       },
       pet: { id: s.pet.id, nome: s.pet.nome },
+      adicionais: s.adicionais.map((a) => ({
+        nome: a.servico.nome,
+        duracaoMinutos: a.servico.duracaoMinutos,
+        preco: a.servico.preco.toNumber(),
+      })),
       agendamento: s.agendamento
         ? {
             id: s.agendamento.id,

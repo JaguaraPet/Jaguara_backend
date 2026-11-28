@@ -23,6 +23,8 @@ export interface Chamado {
   status: StatusChamado;
   dataAbertura: string;
   dataFechamento?: string;
+  /** Última mensagem do suporte (pergunta ou solução), só na lista de quem abriu. */
+  respostaSuporte?: string;
 }
 
 export interface ChamadoResumo extends Chamado {
@@ -110,8 +112,18 @@ export class ChamadosService {
     const lista = await this.prisma.chamadoSuporte.findMany({
       where: { solicitanteId: usuario.sub },
       orderBy: { dataAbertura: 'desc' },
+      include: {
+        intervencaoSuporte: {
+          orderBy: { dataHora: 'desc' },
+          take: 1,
+          select: { descricao: true },
+        },
+      },
     });
-    return lista.map((c) => this.chamado(c));
+    return lista.map((c) => ({
+      ...this.chamado(c),
+      respostaSuporte: c.intervencaoSuporte[0]?.descricao,
+    }));
   }
 
   /** FA1 do UC-26: o solicitante responde ao pedido de informação e o chamado volta para análise. */

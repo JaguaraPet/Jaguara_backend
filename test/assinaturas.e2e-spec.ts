@@ -60,12 +60,7 @@ describe('Assinatura do plano PANTERA (API)', () => {
     expect((await situacao()).vigente).toBe(false);
 
     const pagamento = await como(
-      http().post('/v1/pagamentos').send({
-        assinaturaId,
-        metodo: 'CARTAO_CREDITO',
-        tokenCartao: 'cartao-teste-aprovado',
-        bandeiraCartao: 'visa',
-      }),
+      http().post('/v1/pagamentos').send({ assinaturaId }),
     ).expect(201);
     expect(pagamento.body).toMatchObject({ status: 'ACEITO', valor: 14.9 });
 
@@ -87,8 +82,8 @@ describe('Assinatura do plano PANTERA (API)', () => {
     expect(cancelada.body).toMatchObject({ status: 'CANCELADA' });
     expect(await situacao()).toMatchObject({ plano: 'PANTERA', vigente: true });
     await como(http().post('/v1/assinaturas/atual/cancelamento')).expect(409);
-    await como(
-      http().post('/v1/pagamentos').send({ assinaturaId, metodo: 'PIX' }),
-    ).expect(409);
+    await como(http().post('/v1/pagamentos').send({ assinaturaId })).expect(
+      409,
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import type { Ambiente } from '../../../compartilhado/config/ambiente';
@@ -7,6 +7,9 @@ import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { assinaturaVigente } from '../../comunicacao/dominio/conversa';
 import { hojeBrasilia } from '../../notificacao/dominio/lembretes';
 import { fimDoPeriodo, inicioDoNovoPeriodo } from '../dominio/assinatura';
+import { emailDoPagador } from '../dominio/pagador';
+import { GatewayAssinaturas } from '../infra/gateway-assinaturas';
+import { GatewayIndisponivel } from '../infra/gateway-mercado-pago';
 
 export type StatusAssinatura = 'PENDENTE' | 'ATIVA' | 'CANCELADA' | 'EXPIRADA';
 
@@ -17,6 +20,8 @@ export interface Assinatura {
   dataInicio: string;
   dataFim?: string;
   precoMensal: number;
+  /** Renova sozinha todo mês no cartão (assinatura recorrente no Mercado Pago). */
+  renovacaoAutomatica: boolean;
 }
 
 export interface SituacaoPlano {
@@ -32,10 +37,125 @@ const dia = (d: Date) => d.toISOString().slice(0, 10);
 /** Assinatura mensal do PANTERA, que libera o assistente virtual (ADR-010, RN25). */
 @Injectable()
 export class AssinaturasService {
+  private readonly log = new Logger(AssinaturasService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Ambiente, true>,
+    @Optional() private readonly gateway?: GatewayAssinaturas,
   ) {}
+
+  /**
+   * Renovação automática no cartão: abre a assinatura recorrente na conta do Jaguara; o tutor
+   * autoriza no Mercado Pago e a cobrança passa a ser feita sozinha todo mês.
+   */
+  async assinarAutomatico(
+    usuario: UsuarioAutenticado,
+  ): Promise<{ urlAutorizacao?: string; ativa: boolean }> {
+    if (!this.gateway) throw Erros.gatewayIndisponivel();
+    const atual = await this.prisma.assinatura.findFirst({
+      where: {
+        tutorId: usuario.sub,
+        plano: 'PANTERA',
+        gatewayId: { not: null },
+        status: { in: ['PENDENTE', 'ATIVA'] },
+      },
+    });
+    if (atual?.status === 'ATIVA') {
+      throw Erros.conflito(
+        'RENOVACAO_JA_AUTOMATICA',
+        'A renovação automática já está ligada.',
+      );
+    }
+    const pendente = await this.assinar(usuario);
+    const conta = await this.prisma.usuario.findUniqueOrThrow({
+      where: { id: usuario.sub },
+      select: { email: true },
+    });
+    const web = this.config
+      .get('URL_WEB', { infer: true })
+      .split(',')[0]
+      .trim();
+    const criada = await this.gateway
+      .criar({
+        referencia: `pantera:${pendente.id}`,
+        descricao: 'Jaguara · plano PANTERA',
+        valorMensal: this.precoMensal,
+        emailPagador: emailDoPagador(
+          conta.email,
+          this.config.get('MP_PAGADOR_TESTE', { infer: true }),
+        ),
+        urlRetorno: `${web.replace(/\/$/, '')}/`,
+      })
+      .catch((erro: unknown) => {
+        if (erro instanceof GatewayIndisponivel)
+          throw Erros.gatewayIndisponivel();
+        throw erro;
+      });
+    await this.prisma.assinatura.update({
+      where: { id: pendente.id },
+      data: { gatewayId: criada.id },
+    });
+    if (criada.status === 'ATIVA') {
+      await this.ativar(pendente.id);
+      return { ativa: true };
+    }
+    return { urlAutorizacao: criada.urlPagamento, ativa: false };
+  }
+
+  /**
+   * Aviso do Mercado Pago sobre a renovação automática: cada cobrança aprovada empurra o fim do
+   * período; o cancelamento mantém o acesso até o fim do mês pago. False quando não é do PANTERA.
+   */
+  async sincronizar(gatewayId: string): Promise<boolean> {
+    const a = await this.prisma.assinatura.findUnique({ where: { gatewayId } });
+    if (!a) return false;
+    const situacao = await this.gateway?.consultar(gatewayId);
+    if (!situacao?.status) return true;
+    if (situacao.status === 'ATIVA') {
+      if (a.status === 'PENDENTE') await this.ativar(a.id);
+      if (situacao.proximaCobranca) {
+        await this.prisma.assinatura.update({
+          where: { id: a.id },
+          data: {
+            status: 'ATIVA',
+            dataFim: new Date(situacao.proximaCobranca.slice(0, 10)),
+          },
+        });
+      }
+    } else if (situacao.status === 'CANCELADA' && a.status !== 'PENDENTE') {
+      await this.prisma.assinatura.update({
+        where: { id: a.id },
+        data: { status: 'CANCELADA' },
+      });
+    }
+    return true;
+  }
+
+  /** De hora em hora (worker): confere as renovações automáticas pendentes ou perto do fim. */
+  async reconciliar(agora = new Date()): Promise<number> {
+    const lista = await this.prisma.assinatura.findMany({
+      where: {
+        gatewayId: { not: null },
+        OR: [
+          { status: 'PENDENTE' },
+          {
+            status: 'ATIVA',
+            dataFim: { lte: new Date(agora.getTime() + 86_400_000) },
+          },
+        ],
+      },
+      select: { gatewayId: true },
+    });
+    for (const a of lista) {
+      await this.sincronizar(a.gatewayId!).catch((erro: unknown) => {
+        this.log.warn(
+          `Renovação ${a.gatewayId} não conferida: ${String(erro)}`,
+        );
+      });
+    }
+    return lista.length;
+  }
 
   get precoMensal(): number {
     return this.config.get('PANTERA_PRECO_MENSAL', { infer: true });
@@ -91,6 +211,13 @@ export class AssinaturasService {
         'ASSINATURA_INEXISTENTE',
         'Você não tem assinatura PANTERA ativa.',
       );
+    }
+    if (ativa.gatewayId) {
+      await this.gateway?.cancelar(ativa.gatewayId).catch((erro: unknown) => {
+        this.log.warn(
+          `Renovação ${ativa.gatewayId} não cancelada: ${String(erro)}`,
+        );
+      });
     }
     const cancelada = await this.prisma.assinatura.update({
       where: { id: ativa.id },
@@ -153,6 +280,7 @@ export class AssinaturasService {
     status: StatusAssinatura;
     dataInicio: Date;
     dataFim: Date | null;
+    gatewayId?: string | null;
   }): Assinatura {
     return {
       id: a.id,
@@ -161,6 +289,7 @@ export class AssinaturasService {
       dataInicio: dia(a.dataInicio),
       dataFim: a.dataFim ? dia(a.dataFim) : undefined,
       precoMensal: this.precoMensal,
+      renovacaoAutomatica: !!a.gatewayId && a.status === 'ATIVA',
     };
   }
 }

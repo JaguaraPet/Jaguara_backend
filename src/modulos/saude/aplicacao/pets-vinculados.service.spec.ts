@@ -42,6 +42,32 @@ describe('PetsVinculadosService (UC-20, UC-22)', () => {
       exame: { findMany: jest.fn().mockResolvedValue([]) },
       tratamentoMedicamentoso: { findMany: jest.fn().mockResolvedValue([]) },
       alergiaRestricao: { findMany: jest.fn().mockResolvedValue([]) },
+      registroPeso: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            data: new Date('2026-11-26T00:00:00Z'),
+            pesoKg: { toNumber: () => 29.5 },
+          },
+        ]),
+      },
+      planoAlimentar: { findFirst: jest.fn().mockResolvedValue(null) },
+      registroAlimentacao: { findMany: jest.fn().mockResolvedValue([]) },
+      registroSintoma: { findMany: jest.fn().mockResolvedValue([]) },
+      registroCio: { findMany: jest.fn().mockResolvedValue([]) },
+      passeio: { findMany: jest.fn().mockResolvedValue([]) },
+      petTurma: { findFirst: jest.fn().mockResolvedValue(null) },
+      rotina: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            titulo: 'Passeio',
+            tipo: 'PASSEIO',
+            frequencia: 'DIARIA',
+            intervaloDias: null,
+            diasSemana: [],
+            horarios: ['07:00'],
+          },
+        ]),
+      },
     };
     return {
       prisma,
@@ -63,7 +89,7 @@ describe('PetsVinculadosService (UC-20, UC-22)', () => {
     ).toEqual(['vacinas']);
     expect(
       secoesLiberadas({ escopos: [], clienteSemConta: true }),
-    ).toHaveLength(4);
+    ).toHaveLength(9);
     expect(
       motivosDoVinculo({ compartilhado: true, agendado: true, cliente: false }),
     ).toEqual(['COMPARTILHAMENTO', 'AGENDAMENTO']);
@@ -78,9 +104,17 @@ describe('PetsVinculadosService (UC-20, UC-22)', () => {
       }),
     ]);
     const perfil = await servico.perfil(funcionario, 'e1', 'p1');
-    expect(perfil.secoes).toHaveLength(4);
+    expect(perfil.secoes).toHaveLength(9);
     expect(perfil.tutorNome).toBe('Bruno');
     expect(prisma.exame.findMany).toHaveBeenCalled();
+    // O dia a dia vem só para ler: peso, alimentação (sem plano) e rotinas.
+    expect(perfil.pesos).toEqual([
+      { data: '2026-11-26', pesoKg: 29.5, origem: 'FAMILIA' },
+    ]);
+    expect(perfil.alimentacao).toEqual({ plano: undefined, refeicoes: [] });
+    expect(perfil.rotinas).toEqual([
+      { titulo: 'Passeio', tipo: 'PASSEIO', regra: 'Todo dia · 07:00' },
+    ]);
   });
 
   it('CT-22-02: deve negar pet sem vínculo, outra empresa e perfil sem permissão', async () => {

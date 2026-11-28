@@ -4,9 +4,20 @@ import {
   Get,
   Param,
   ParseEnumPipe,
+  ParseUUIDPipe,
+  Post,
   Put,
 } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, Max, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  Max,
+  Min,
+} from 'class-validator';
 import {
   Autenticado,
   Permissoes,
@@ -17,20 +28,46 @@ import {
   ConfiguracoesNotificacaoService,
   Notificacao,
 } from '../aplicacao/configuracoes-notificacao.service';
-import { ANTECEDENCIA_MAXIMA, TIPOS_EVENTO } from '../dominio/programacao';
+import {
+  ADIAMENTO_MAXIMO,
+  ADIAMENTO_MINIMO,
+  ANTECEDENCIA_MAXIMA,
+  MAXIMO_ANTECEDENCIAS,
+  TIPOS_EVENTO,
+} from '../dominio/programacao';
 import type { Canal, Configuracao, TipoEvento } from '../dominio/programacao';
 
 export class ConfiguracaoDto {
-  @IsIn(['PUSH', 'EMAIL', 'SMS'], { message: 'Escolha push ou e-mail' })
-  canal: Canal;
+  @IsArray({ message: 'Informe os canais' })
+  @ArrayMinSize(1, { message: 'Escolha no celular, por e-mail ou os dois' })
+  @IsIn(['PUSH', 'EMAIL', 'SMS'], {
+    each: true,
+    message: 'Escolha no celular ou por e-mail',
+  })
+  canais: Canal[];
 
-  @IsInt({ message: 'Informe a antecedência em minutos' })
-  @Min(0, { message: 'A antecedência mínima é zero' })
-  @Max(ANTECEDENCIA_MAXIMA, { message: 'A antecedência máxima é de 7 dias' })
-  antecedenciaMinutos: number;
+  @IsArray({ message: 'Informe as antecedências em minutos' })
+  @ArrayMinSize(1, { message: 'Escolha ao menos um horário de aviso' })
+  @ArrayMaxSize(MAXIMO_ANTECEDENCIAS, {
+    message: `Escolha até ${MAXIMO_ANTECEDENCIAS} horários de aviso`,
+  })
+  @IsInt({ each: true, message: 'Informe a antecedência em minutos' })
+  @Min(0, { each: true, message: 'A antecedência mínima é zero' })
+  @Max(ANTECEDENCIA_MAXIMA, {
+    each: true,
+    message: 'A antecedência máxima é de 7 dias',
+  })
+  antecedencias: number[];
 
   @IsBoolean({ message: 'Informe se a notificação fica ligada' })
   ativa: boolean;
+}
+
+export class AdiamentoDto {
+  @IsInt({ message: 'Informe os minutos' })
+  @Min(ADIAMENTO_MINIMO, { message: 'Adie ao menos 5 minutos' })
+  @Max(ADIAMENTO_MAXIMO, { message: 'Adie no máximo 1 dia' })
+  minutos: number;
 }
 
 const TIPO = Object.fromEntries(TIPOS_EVENTO.map((t) => [t, t]));
@@ -55,7 +92,7 @@ export class NotificacoesController {
     return this.configuracoes.listar(usuario);
   }
 
-  /** RN37: canal, antecedência e liga/desliga por tipo de compromisso. */
+  /** RN37: canais, antecedências e liga/desliga por tipo de compromisso. */
   @Permissoes('notificacao:configurar')
   @Put('configuracoes/:tipoEvento')
   salvar(
@@ -64,5 +101,16 @@ export class NotificacoesController {
     @Body() dto: ConfiguracaoDto,
   ): Promise<Configuracao> {
     return this.configuracoes.salvar(usuario, tipoEvento, dto);
+  }
+
+  /** "Lembrar daqui a 15 min": o aviso recebido volta mais tarde. */
+  @Autenticado()
+  @Post(':notificacaoId/adiamento')
+  adiar(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('notificacaoId', ParseUUIDPipe) notificacaoId: string,
+    @Body() dto: AdiamentoDto,
+  ): Promise<Notificacao> {
+    return this.configuracoes.adiar(usuario, notificacaoId, dto.minutos);
   }
 }

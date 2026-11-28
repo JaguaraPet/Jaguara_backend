@@ -49,7 +49,9 @@ export class RotinasService {
   }
 
   async listar(usuario: UsuarioAutenticado, petId: string) {
-    await this.garantirResponsavel(usuario, petId);
+    // O pet sitter vê as rotinas para cuidar; criar e mudar é da família.
+    if (!(await this.politicaPet.podeCuidar(usuario, petId)))
+      throw Erros.naoEncontrado('Pet não encontrado');
     const rotinas = await this.prisma.rotina.findMany({
       where: { petId, ativa: true },
       orderBy: { criadoEm: 'asc' },
@@ -109,7 +111,7 @@ export class RotinasService {
     rotinaId: string,
     dados: { data?: string; horario?: string },
   ) {
-    await this.buscar(usuario, rotinaId);
+    await this.buscar(usuario, rotinaId, true);
     const data = dados.data ?? hojeBrasilia();
     const horario = dados.horario ?? '';
     if (horario && !horarioValido(horario)) {
@@ -141,7 +143,7 @@ export class RotinasService {
     rotinaId: string,
     dados: { data: string; horario?: string },
   ): Promise<void> {
-    await this.buscar(usuario, rotinaId);
+    await this.buscar(usuario, rotinaId, true);
     await this.prisma.registroRotina.deleteMany({
       where: {
         rotinaId,
@@ -235,13 +237,20 @@ export class RotinasService {
     );
   }
 
-  private async buscar(usuario: UsuarioAutenticado, rotinaId: string) {
+  private async buscar(
+    usuario: UsuarioAutenticado,
+    rotinaId: string,
+    cuidador = false,
+  ) {
     const rotina = await this.prisma.rotina.findUnique({
       where: { id: rotinaId },
     });
     if (!rotina || !rotina.ativa)
       throw Erros.naoEncontrado('Rotina não encontrada');
-    await this.garantirResponsavel(usuario, rotina.petId);
+    if (cuidador) {
+      if (!(await this.politicaPet.podeCuidar(usuario, rotina.petId)))
+        throw Erros.naoEncontrado('Pet não encontrado');
+    } else await this.garantirResponsavel(usuario, rotina.petId);
     return rotina;
   }
 

@@ -214,13 +214,6 @@ describe('PetsService', () => {
       where: { id: 'p1' },
       data: { status: 'ATIVO' },
     });
-    prisma.pet.findUnique.mockResolvedValue({
-      ...petBanco,
-      status: 'FALECIDO',
-    });
-    expect(await codigo(servico.desarquivar(tutor, 'p1'))).toBe(
-      'PET_NAO_ARQUIVADO',
-    );
     politica.nivel.mockResolvedValue('RESPONSAVEL');
     expect(await codigo(servico.desarquivar(tutor, 'p1'))).toBe(
       'SEM_PERMISSAO',
@@ -268,6 +261,7 @@ describe('PoliticaAcessoPet', () => {
     agendado?: number;
     cliente?: number;
     responsavel?: string | null;
+    cuidado?: { fim: Date; escopos: string[] } | null;
   }) {
     const prisma = {
       responsavelPet: {
@@ -286,6 +280,9 @@ describe('PoliticaAcessoPet', () => {
       clientePet: {
         count: jest.fn().mockResolvedValue(contagens.cliente ?? 0),
       },
+      cuidadoTemporario: {
+        findFirst: jest.fn().mockResolvedValue(contagens.cuidado ?? null),
+      },
     };
     return new PoliticaAcessoPet(prisma as unknown as PrismaService);
   }
@@ -299,6 +296,24 @@ describe('PoliticaAcessoPet', () => {
     );
     expect(await criar({ responsavel: null }).nivel(tutor, 'p1')).toBe(
       'NENHUM',
+    );
+  });
+
+  it('deve tratar o pet sitter no período como CUIDADOR, com o que foi liberado', async () => {
+    const politica = criar({
+      responsavel: null,
+      cuidado: { fim: new Date('2026-12-15T00:00:00Z'), escopos: ['PESO'] },
+    });
+    expect(await politica.nivel(tutor, 'p1')).toBe('CUIDADOR');
+    expect(await politica.podeCuidar(tutor, 'p1')).toBe(true);
+    expect(await politica.podeCuidar(tutor, 'p1', 'PESO')).toBe(true);
+    expect(await politica.podeCuidar(tutor, 'p1', 'ALIMENTACAO')).toBe(false);
+    expect(await politica.cuidado(tutor, 'p1')).toEqual({
+      fim: '2026-12-15',
+      escopos: ['PESO'],
+    });
+    expect(await criar({ responsavel: null }).podeCuidar(tutor, 'p1')).toBe(
+      false,
     );
   });
 

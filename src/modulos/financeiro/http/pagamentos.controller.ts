@@ -1,3 +1,6 @@
+import { AssinaturasService } from '../aplicacao/assinaturas.service';
+import { CredenciaisPagamentoService } from '../aplicacao/credenciais-pagamento.service';
+import { PlanosClienteService } from '../aplicacao/planos-cliente.service';
 import { PlanosEmpresaService } from '../aplicacao/planos-empresa.service';
 import {
   Body,
@@ -8,18 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Type } from 'class-transformer';
-import {
-  IsIn,
-  IsInt,
-  IsOptional,
-  IsString,
-  IsUUID,
-  Max,
-  MaxLength,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { IsOptional, IsUUID } from 'class-validator';
 import {
   Permissoes,
   SomenteTutor,
@@ -31,10 +23,8 @@ import {
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import type { Ambiente } from '../../../compartilhado/config/ambiente';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
-import { EnderecoDto } from '../../acesso/http/cadastro.dto';
 import { Pagamento, PagamentosService } from '../aplicacao/pagamentos.service';
 import { assinaturaValida } from '../dominio/pagamento';
-import type { MetodoPagamento } from '../dominio/pagamento';
 
 export class NovoPagamentoDto {
   @IsOptional()
@@ -45,34 +35,17 @@ export class NovoPagamentoDto {
   @IsUUID('all', { message: 'Escolha a assinatura' })
   assinaturaId?: string;
 
-  @IsIn(['CARTAO_CREDITO', 'CARTAO_DEBITO', 'PIX', 'BOLETO'], {
-    message: 'Escolha o meio de pagamento',
-  })
-  metodo: MetodoPagamento;
-
-  /** Token do cartão gerado no app pelo formulário seguro do gateway. */
   @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  tokenCartao?: string;
-
-  /** Bandeira informada pelo formulário do gateway (ex.: visa, master, debvisa). */
-  @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  bandeiraCartao?: string;
+  @IsUUID('all', { message: 'Escolha o pedido' })
+  pedidoId?: string;
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(12)
-  parcelas?: number;
+  @IsUUID('all', { message: 'Escolha o pacote' })
+  pacoteId?: string;
 
-  /** Endereço do pagador para registrar o boleto; sem ele, vale o guardado no cadastro. */
   @IsOptional()
-  @ValidateNested()
-  @Type(() => EnderecoDto)
-  endereco?: EnderecoDto;
+  @IsUUID('all', { message: 'Escolha o plano' })
+  assinaturaClienteId?: string;
 }
 
 @Controller()
@@ -81,9 +54,15 @@ export class PagamentosController {
     private readonly pagamentos: PagamentosService,
     private readonly config: ConfigService<Ambiente, true>,
     private readonly planos: PlanosEmpresaService,
+    private readonly assinaturas: AssinaturasService,
+    private readonly planosCliente: PlanosClienteService,
+    private readonly credenciais: CredenciaisPagamentoService,
   ) {}
 
-  /** UC-44: o tutor paga um serviço agendado ou a assinatura com PIX, cartão ou boleto. */
+  /**
+   * UC-44: o tutor paga um serviço agendado, um pedido de produtos, um pacote de diárias ou a
+   * assinatura com PIX, cartão ou boleto.
+   */
   @SomenteTutor()
   @Permissoes('pagamento:realizar')
   @Post('pagamentos')
@@ -105,7 +84,10 @@ export class PagamentosController {
     @Headers('x-signature') assinatura: string | undefined,
     @Headers('x-request-id') requestId: string | undefined,
     @Query() consulta: Record<string, unknown>,
-    @Body() corpo: { type?: unknown; data?: { id?: unknown } } | undefined,
+    @Body()
+    corpo:
+      | { type?: unknown; data?: { id?: unknown }; user_id?: unknown }
+      | undefined,
   ): Promise<{ recebido: true }> {
     const idConsulta = consulta['data.id'];
     const dataId =
@@ -115,19 +97,29 @@ export class PagamentosController {
             typeof corpo?.data?.id === 'number'
           ? String(corpo.data.id)
           : undefined;
-    const segredo = this.config.get('MP_WEBHOOK_SEGREDO', { infer: true });
+    const { webhookSegredo: segredo } = await this.credenciais.atual();
     if (!assinaturaValida(segredo, { assinatura, requestId }, dataId)) {
       throw Erros.naoAutenticado('Assinatura do webhook inválida.');
     }
     const tipo = consulta.type ?? corpo?.type;
-    // Orders (tipo order) e o aviso antigo de Payments (tipo payment) sincronizam do mesmo jeito.
-    if ((tipo === 'order' || tipo === 'payment') && dataId)
-      await this.pagamentos.sincronizar(dataId);
+    // Pagamento feito na página do Mercado Pago: consulta com o token da conta que recebeu.
+    if (tipo === 'payment' && dataId) {
+      const conta =
+        typeof corpo?.user_id === 'string' || typeof corpo?.user_id === 'number'
+          ? String(corpo.user_id)
+          : undefined;
+      await this.pagamentos.aplicarAviso(dataId, conta);
+    }
     if (
       (tipo === 'subscription_preapproval' || tipo === 'preapproval') &&
       dataId
     )
-      await this.planos.sincronizar(dataId);
+      // PANTERA no cartão, plano de uma empresa para o cliente ou plano Enterprise.
+      if (
+        !(await this.assinaturas.sincronizar(dataId)) &&
+        !(await this.planosCliente.sincronizar(dataId))
+      )
+        await this.planos.sincronizar(dataId);
     return { recebido: true };
   }
 }

@@ -28,6 +28,7 @@ describe('AcompanhamentoSolicitacoesService (UC-42, RN38)', () => {
     },
     pet: { id: 'p1', nome: 'Thor' },
     agendamento: null,
+    adicionais: [],
     historicoSolicitacao: [
       {
         dataHora: new Date(),

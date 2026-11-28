@@ -29,32 +29,51 @@ model Administrador {
 /// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
 
 model Agendamento {
-  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  dataHoraInicio  DateTime               @map("data_hora_inicio") @db.Timestamptz(6)
-  dataHoraFim     DateTime               @map("data_hora_fim") @db.Timestamptz(6)
-  precoContratado Decimal                @map("preco_contratado") @db.Decimal(12, 2)
-  status          StatusAgendamento
+  id                  String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dataHoraInicio      DateTime                  @map("data_hora_inicio") @db.Timestamptz(6)
+  dataHoraFim         DateTime                  @map("data_hora_fim") @db.Timestamptz(6)
+  precoContratado     Decimal                   @map("preco_contratado") @db.Decimal(12, 2)
+  status              StatusAgendamento
   /// Quando um responsável confirmou que vai (lembrete do agendamento).
-  confirmadoEm    DateTime?              @map("confirmado_em") @db.Timestamptz(6)
-  criadoEm        DateTime               @map("criado_em") @db.Timestamptz(6)
-  solicitacaoId   String?                @unique @map("solicitacao_id") @db.Uuid
-  servicoId       String                 @map("servico_id") @db.Uuid
-  petId           String                 @map("pet_id") @db.Uuid
-  profissionalId  String?                @map("profissional_id") @db.Uuid
-  recursoId       String?                @map("recurso_id") @db.Uuid
-  eventoId        String?                @map("evento_id") @db.Uuid
-  atualizadoEm    DateTime               @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  evento          EventoCalendario?      @relation(fields: [eventoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_evento_id")
-  pet             Pet                    @relation(fields: [petId], references: [id], onUpdate: NoAction, map: "fk_agendamento_pet_id")
-  profissional    FuncionarioEnterprise? @relation(fields: [profissionalId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_profissional_id")
-  recurso         Recurso?               @relation(fields: [recursoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_recurso_id")
-  servico         Servico                @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_agendamento_servico_id")
-  solicitacao     SolicitacaoServico?    @relation(fields: [solicitacaoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_solicitacao_id")
-  atendimento     Atendimento?
-  avaliacao       Avaliacao?
-  pagamento       Pagamento[]
+  confirmadoEm        DateTime?                 @map("confirmado_em") @db.Timestamptz(6)
+  /// Remarcado pela empresa e esperando o tutor aceitar no app: o início antes da remarcação.
+  remarcadoDe         DateTime?                 @map("remarcado_de") @db.Timestamptz(6)
+  /// Hospedagem ou creche (serviço cobrado por diária): ocupa uma vaga da sala ou baia, não a agenda da equipe.
+  estadia             Boolean                   @default(false)
+  /// Entrada (check-in) e saída (check-out) de fato, registradas pela empresa.
+  entradaEm           DateTime?                 @map("entrada_em") @db.Timestamptz(6)
+  saidaEm             DateTime?                 @map("saida_em") @db.Timestamptz(6)
+  /// Diária coberta por um pacote do pet: o preço contratado fica zero.
+  pacoteId            String?                   @map("pacote_id") @db.Uuid
+  /// Serviços marcados juntos, um depois do outro, na mesma ida do pet.
+  visitaId            String?                   @map("visita_id") @db.Uuid
+  /// Coberto pelo plano mensal do cliente (preço zero enquanto houver saldo no mês).
+  assinaturaClienteId String?                   @map("assinatura_cliente_id") @db.Uuid
+  criadoEm            DateTime                  @map("criado_em") @db.Timestamptz(6)
+  solicitacaoId       String?                   @unique @map("solicitacao_id") @db.Uuid
+  servicoId           String                    @map("servico_id") @db.Uuid
+  petId               String                    @map("pet_id") @db.Uuid
+  profissionalId      String?                   @map("profissional_id") @db.Uuid
+  recursoId           String?                   @map("recurso_id") @db.Uuid
+  eventoId            String?                   @map("evento_id") @db.Uuid
+  atualizadoEm        DateTime                  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  evento              EventoCalendario?         @relation(fields: [eventoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_evento_id")
+  pacote              PacoteDiarias?            @relation(fields: [pacoteId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agendamento_pacote_id")
+  assinaturaCliente   AssinaturaCliente?        @relation(fields: [assinaturaClienteId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agendamento_assinatura_cliente_id")
+  recursosExtras      AgendamentoRecurso[]
+  profissionaisExtras AgendamentoProfissional[]
+  registroEstadia     RegistroEstadia[]
+  pet                 Pet                       @relation(fields: [petId], references: [id], onUpdate: NoAction, map: "fk_agendamento_pet_id")
+  profissional        FuncionarioEnterprise?    @relation(fields: [profissionalId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_profissional_id")
+  recurso             Recurso?                  @relation(fields: [recursoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_recurso_id")
+  servico             Servico                   @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_agendamento_servico_id")
+  solicitacao         SolicitacaoServico?       @relation(fields: [solicitacaoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_solicitacao_id")
+  atendimento         Atendimento?
+  avaliacao           Avaliacao?
+  pagamento           Pagamento[]
 
   @@index([dataHoraInicio], map: "ix_agendamento_inicio")
+  @@index([visitaId], map: "ix_agendamento_visita")
   @@map("agendamento")
 }
 
@@ -79,6 +98,8 @@ model Assinatura {
   dataInicio   DateTime         @map("data_inicio") @db.Date
   dataFim      DateTime?        @map("data_fim") @db.Date
   status       StatusAssinatura
+  /// Renovação automática no cartão: assinatura recorrente (preapproval) no gateway.
+  gatewayId    String?          @unique @map("gateway_id") @db.VarChar(255)
   tutorId      String           @map("tutor_id") @db.Uuid
   criadoEm     DateTime         @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm DateTime         @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
@@ -107,6 +128,7 @@ model Atendimento {
   profissional            FuncionarioEnterprise? @relation(fields: [profissionalId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_atendimento_profissional_id")
   registradoPor           Usuario                @relation(fields: [registradoPorId], references: [id], onUpdate: NoAction, map: "fk_atendimento_registrado_por_id")
   itemAtendimento         ItemAtendimento[]
+  movimentosEstoque       MovimentoEstoque[]
 
   @@map("atendimento")
 }
@@ -176,6 +198,7 @@ model Cliente {
   tutor         Tutor?            @relation(fields: [tutorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_cliente_tutor_id")
   clientePet    ClientePet[]
   consentimento Consentimento[]
+  pedido        Pedido[]
 
   @@unique([empresaId, tutorId], map: "uq_cliente")
   @@unique([empresaId, cpfHash], map: "uq_cliente_cpf")
@@ -196,6 +219,8 @@ model CompartilhamentoPet {
   id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   destinatarioEmail String?                @map("destinatario_email") @db.VarChar(255)
   escopos           EscopoAcesso[]
+  /// Recado para quem cuida (contato de emergência, manias, horários), no link por e-mail.
+  recado            String?                @db.VarChar(1000)
   token             String                 @unique @db.VarChar(255)
   dataConcessao     DateTime               @map("data_concessao") @db.Timestamptz(6)
   dataExpiracao     DateTime?              @map("data_expiracao") @db.Timestamptz(6)
@@ -211,15 +236,17 @@ model CompartilhamentoPet {
 }
 
 model ConfiguracaoNotificacao {
-  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tipoEvento          TipoEvento       @map("tipo_evento")
-  canal               CanalNotificacao
-  antecedenciaMinutos Int              @map("antecedencia_minutos")
-  ativa               Boolean
-  usuarioId           String           @map("usuario_id") @db.Uuid
-  criadoEm            DateTime         @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm        DateTime         @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  usuario             Usuario          @relation(fields: [usuarioId], references: [id], onUpdate: NoAction, map: "fk_configuracao_notificacao_usuario_id")
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipoEvento    TipoEvento         @map("tipo_evento")
+  /// Por onde avisar (celular, e-mail ou os dois).
+  canais        CanalNotificacao[] @default([PUSH])
+  /// Minutos de antecedência de cada aviso (ex.: 1 dia, 1 hora e na hora).
+  antecedencias Int[]              @default([])
+  ativa         Boolean
+  usuarioId     String             @map("usuario_id") @db.Uuid
+  criadoEm      DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm  DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  usuario       Usuario            @relation(fields: [usuarioId], references: [id], onUpdate: NoAction, map: "fk_configuracao_notificacao_usuario_id")
 
   @@map("configuracao_notificacao")
 }
@@ -382,6 +409,172 @@ model CuidadorDoDia {
   @@map("cuidador_do_dia")
 }
 
+/// Quem da família faz uma tarefa do dia (o passeio das 19h, a dose das 20h). Sem ninguém
+/// escolhido, a tarefa é de quem cuida do dia.
+model TarefaDoDia {
+  petId      String   @map("pet_id") @db.Uuid
+  data       DateTime @db.Date
+  /// ROTINA:<rotinaId>:<HH:MM> ou REMEDIO:<tratamentoId>:<instante ISO>
+  chave      String   @db.VarChar(120)
+  tutorId    String   @map("tutor_id") @db.Uuid
+  definidoEm DateTime @default(now()) @map("definido_em") @db.Timestamptz(6)
+  pet        Pet      @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_tarefa_do_dia_pet_id")
+  tutor      Tutor    @relation(fields: [tutorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_tarefa_do_dia_tutor_id")
+
+  @@id([petId, data, chave])
+  @@map("tarefa_do_dia")
+}
+
+/// Peso do pet pesado num dia (no máximo um por dia): forma a curva de peso no app.
+model RegistroPeso {
+  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId      String             @map("pet_id") @db.Uuid
+  data       DateTime           @db.Date
+  pesoKg     Decimal            @map("peso_kg") @db.Decimal(10, 2)
+  observacao String?            @db.VarChar(500)
+  /// Quem pesou; vazio quando veio do cadastro do pet.
+  tutorId    String?            @map("tutor_id") @db.Uuid
+  /// Pesado pela clínica no atendimento: aparece com outra cor na curva.
+  empresaId  String?            @map("empresa_id") @db.Uuid
+  criadoEm   DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  pet        Pet                @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_registro_peso_pet_id")
+  tutor      Tutor?             @relation(fields: [tutorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_registro_peso_tutor_id")
+  empresa    EmpresaEnterprise? @relation(fields: [empresaId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_registro_peso_empresa_id")
+
+  @@unique([petId, data], map: "uq_registro_peso")
+  @@map("registro_peso")
+}
+
+/// Sintoma que a família anotou (vômito, coceira...), para mostrar ao veterinário. Não é diagnóstico.
+model RegistroSintoma {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId       String             @map("pet_id") @db.Uuid
+  dataHora    DateTime           @map("data_hora") @db.Timestamptz(6)
+  tipo        TipoSintoma
+  intensidade IntensidadeSintoma
+  descricao   String?            @db.VarChar(500)
+  /// Chave da foto no armazenamento, quando a família mandou uma.
+  fotoChave   String?            @map("foto_chave") @db.VarChar(255)
+  tutorId     String?            @map("tutor_id") @db.Uuid
+  criadoEm    DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  pet         Pet                @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_registro_sintoma_pet_id")
+  tutor       Tutor?             @relation(fields: [tutorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_registro_sintoma_tutor_id")
+
+  @@index([petId, dataHora], map: "ix_registro_sintoma_pet")
+  @@map("registro_sintoma")
+}
+
+/// Cio de uma fêmea: início e fim, para a família acompanhar a média dos ciclos. Não é orientação médica.
+model RegistroCio {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId      String    @map("pet_id") @db.Uuid
+  inicio     DateTime  @db.Date
+  /// Vazio enquanto o cio está em andamento.
+  fim        DateTime? @db.Date
+  observacao String?   @db.VarChar(500)
+  tutorId    String?   @map("tutor_id") @db.Uuid
+  criadoEm   DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  pet        Pet       @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_registro_cio_pet_id")
+  tutor      Tutor?    @relation(fields: [tutorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_registro_cio_tutor_id")
+
+  @@unique([petId, inicio], map: "uq_registro_cio")
+  @@map("registro_cio")
+}
+
+/// Ração do pacote aberto: com o consumo do dia, o app calcula quando acaba e lembra de comprar.
+model EstoqueRacao {
+  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId               String             @unique @map("pet_id") @db.Uuid
+  pacoteGramas        Int                @map("pacote_gramas")
+  abertoEm            DateTime           @map("aberto_em") @db.Date
+  /// Informado pelo tutor; vazio usa o plano alimentar ou a média das refeições.
+  consumoDiarioGramas Int?               @map("consumo_diario_gramas")
+  /// Loja padrão para comprar de novo; vazio é só o aviso.
+  empresaId           String?            @map("empresa_id") @db.Uuid
+  criadoEm            DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm        DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  pet                 Pet                @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_estoque_racao_pet_id")
+  empresa             EmpresaEnterprise? @relation(fields: [empresaId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_estoque_racao_empresa_id")
+
+  @@map("estoque_racao")
+}
+
+/// Passeio gravado pelo GPS: tempo, distância, trajeto e as marcas de xixi e cocô.
+model Passeio {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId           String   @map("pet_id") @db.Uuid
+  /// Quem passeou (família ou pet sitter).
+  tutorId         String?  @map("tutor_id") @db.Uuid
+  inicio          DateTime @db.Timestamptz(6)
+  fim             DateTime @db.Timestamptz(6)
+  duracaoSegundos Int      @map("duracao_segundos")
+  distanciaMetros Int      @map("distancia_metros")
+  /// [[lat, lng], ...], simplificado; só a família vê (mostra onde a família mora).
+  trajeto         Json     @default("[]")
+  /// [{ tipo: XIXI | COCO, lat, lng, em }]
+  marcas          Json     @default("[]")
+  observacao      String?  @db.VarChar(500)
+  criadoEm        DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  pet             Pet      @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_passeio_pet_id")
+  tutor           Tutor?   @relation(fields: [tutorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_passeio_tutor_id")
+
+  @@index([petId, inicio], map: "ix_passeio_pet")
+  @@map("passeio")
+}
+
+/// Pet sitter por um período: um tutor do Jaguara cuida do pet entre as datas, depois de aceitar.
+model CuidadoTemporario {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId          String        @map("pet_id") @db.Uuid
+  /// Quem cuida (precisa ter conta de tutor).
+  tutorId        String        @map("tutor_id") @db.Uuid
+  convidadoPorId String        @map("convidado_por_id") @db.Uuid
+  inicio         DateTime      @db.Date
+  fim            DateTime      @db.Date
+  /// Além de rotinas e remédios (sempre): ALIMENTACAO, PESO, SAUDE e DOCUMENTOS.
+  escopos        String[]      @default([])
+  status         StatusCuidado @default(PENDENTE)
+  criadoEm       DateTime      @default(now()) @map("criado_em") @db.Timestamptz(6)
+  respondidoEm   DateTime?     @map("respondido_em") @db.Timestamptz(6)
+  pet            Pet           @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cuidado_temporario_pet_id")
+  tutor          Tutor         @relation("CuidadoDoSitter", fields: [tutorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cuidado_temporario_tutor_id")
+  convidadoPor   Tutor         @relation("CuidadoConvidadoPor", fields: [convidadoPorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cuidado_temporario_convidado_por_id")
+
+  @@index([tutorId, status], map: "ix_cuidado_temporario_tutor")
+  @@map("cuidado_temporario")
+}
+
+enum StatusCuidado {
+  PENDENTE
+  ACEITO
+  RECUSADO
+  ENCERRADO
+
+  @@map("status_cuidado")
+}
+
+enum TipoSintoma {
+  VOMITO
+  DIARREIA
+  COCEIRA
+  FALTA_DE_APETITE
+  TOSSE
+  ESPIRRO
+  APATIA
+  MANCANDO
+  OUTRO
+
+  @@map("tipo_sintoma")
+}
+
+enum IntensidadeSintoma {
+  LEVE
+  MODERADA
+  FORTE
+
+  @@map("intensidade_sintoma")
+}
+
 /// Rotina criada pelo tutor (passeio, banho, antipulgas...): gera os itens do dia e os lembretes.
 model Rotina {
   id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -514,6 +707,11 @@ model EmpresaEnterprise {
   horarioFuncionamento  String?                 @map("horario_funcionamento") @db.VarChar(255)
   formasPagamento       String[]                @default([]) @map("formas_pagamento")
   politicaCancelamento  String?                 @map("politica_cancelamento")
+  /// Produtos: a própria loja entrega? As regras (bairros, taxa, prazo) ficam no texto.
+  /// A empresa pede o pagamento pelo app antes do horário (senão, o tutor paga antes, no dia ou depois).
+  pagamentoAntecipado   Boolean                 @default(false) @map("pagamento_antecipado")
+  fazEntrega            Boolean                 @default(false) @map("faz_entrega")
+  regrasEntrega         String?                 @map("regras_entrega") @db.VarChar(500)
   criadoEm              DateTime                @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm          DateTime                @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   cliente               Cliente[]
@@ -529,6 +727,12 @@ model EmpresaEnterprise {
   assinaturaEmpresa     AssinaturaEmpresa?
   contaRecebimento      ContaRecebimento?
   demonstracao          Demonstracao?
+  produto               Produto[]
+  pedido                Pedido[]
+  pacoteDiarias         PacoteDiarias[]
+  planoCliente          PlanoCliente[]
+  registrosPeso         RegistroPeso[]
+  estoquesRacao         EstoqueRacao[]
 
   @@map("empresa_enterprise")
 }
@@ -582,21 +786,23 @@ model Exame {
 }
 
 model FuncionarioEnterprise {
-  id             String            @id @db.Uuid
-  nome           String            @db.VarChar(255)
-  cpfCifrado     Bytes             @map("cpf_cifrado")
-  cpfHash        String            @unique @map("cpf_hash") @db.Char(64)
-  cargo          String?           @db.VarChar(255)
-  ativo          Boolean
-  empresaId      String            @map("empresa_id") @db.Uuid
-  criadoEm       DateTime          @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm   DateTime          @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  agendamento    Agendamento[]
-  atendimento    Atendimento[]
-  consentimento  Consentimento[]
-  empresa        EmpresaEnterprise @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_funcionario_enterprise_empresa_id")
-  usuario        Usuario           @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_funcionario_enterprise_heranca")
-  horarioAtuacao HorarioAtuacao[]
+  id                 String                    @id @db.Uuid
+  nome               String                    @db.VarChar(255)
+  cpfCifrado         Bytes                     @map("cpf_cifrado")
+  cpfHash            String                    @unique @map("cpf_hash") @db.Char(64)
+  cargo              String?                   @db.VarChar(255)
+  ativo              Boolean
+  empresaId          String                    @map("empresa_id") @db.Uuid
+  criadoEm           DateTime                  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm       DateTime                  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  agendamento        Agendamento[]
+  /// Agendamentos em que é um dos profissionais a mais.
+  agendamentosExtras AgendamentoProfissional[]
+  atendimento        Atendimento[]
+  consentimento      Consentimento[]
+  empresa            EmpresaEnterprise         @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_funcionario_enterprise_empresa_id")
+  usuario            Usuario                   @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_funcionario_enterprise_heranca")
+  horarioAtuacao     HorarioAtuacao[]
 
   @@map("funcionario_enterprise")
 }
@@ -699,27 +905,16 @@ model ItemAtendimento {
   valorUnitario Decimal     @map("valor_unitario") @db.Decimal(12, 2)
   observacao    String?
   atendimentoId String      @map("atendimento_id") @db.Uuid
-  servicoId     String      @map("servico_id") @db.Uuid
+  /// Um serviço ou um produto vendido no atendimento (a conta junta os dois).
+  servicoId     String?     @map("servico_id") @db.Uuid
+  produtoId     String?     @map("produto_id") @db.Uuid
   criadoEm      DateTime    @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm  DateTime    @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   atendimento   Atendimento @relation(fields: [atendimentoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_item_atendimento_atendimento_id")
-  servico       Servico     @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_item_atendimento_servico_id")
+  servico       Servico?    @relation(fields: [servicoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_item_atendimento_servico_id")
+  produto       Produto?    @relation(fields: [produtoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_item_atendimento_produto_id")
 
   @@map("item_atendimento")
-}
-
-model ItemMemorial {
-  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tipo         TipoItemMemorial
-  conteudo     String?
-  arquivoUrl   String?          @map("arquivo_url") @db.VarChar(2048)
-  dataRegistro DateTime         @map("data_registro") @db.Timestamptz(6)
-  memorialId   String           @map("memorial_id") @db.Uuid
-  criadoEm     DateTime         @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm DateTime         @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  memorial     Memorial         @relation(fields: [memorialId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_item_memorial_memorial_id")
-
-  @@map("item_memorial")
 }
 
 model LogAuditoria {
@@ -741,20 +936,6 @@ model LogAuditoria {
   @@index([dataHora(sort: Desc), nivel], map: "ix_log_auditoria_data")
   @@index([empresaId, dataHora(sort: Desc)], map: "ix_log_auditoria_empresa")
   @@map("log_auditoria")
-}
-
-model Memorial {
-  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  mensagem     String
-  dataCriacao  DateTime       @map("data_criacao") @db.Timestamptz(6)
-  publico      Boolean
-  petId        String         @unique @map("pet_id") @db.Uuid
-  criadoEm     DateTime       @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm DateTime       @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  itemMemorial ItemMemorial[]
-  pet          Pet            @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_memorial_pet_id")
-
-  @@map("memorial")
 }
 
 model Mensagem {
@@ -804,17 +985,29 @@ model Pagamento {
   metodo               MetodoPagamento
   status               StatusPagamento
   dataConfirmacao      DateTime?              @map("data_confirmacao") @db.Timestamptz(6)
-  notaFiscalUrl        String?                @map("nota_fiscal_url") @db.VarChar(2048)
-  pagadorId            String                 @map("pagador_id") @db.Uuid
+  /// Sem pagador quando o cliente não tem conta no app e pagou no local.
+  pagadorId            String?                @map("pagador_id") @db.Uuid
   recebedorId          String?                @map("recebedor_id") @db.Uuid
   agendamentoId        String?                @map("agendamento_id") @db.Uuid
   assinaturaId         String?                @map("assinatura_id") @db.Uuid
+  pedidoId             String?                @map("pedido_id") @db.Uuid
+  pacoteId             String?                @map("pacote_id") @db.Uuid
+  assinaturaClienteId  String?                @map("assinatura_cliente_id") @db.Uuid
+  /// Recebido no local pela equipe: quem marcou, o comprovante (foto ou PDF) ou a justificativa.
+  noLocal              Boolean                @default(false) @map("no_local")
+  registradoPorId      String?                @map("registrado_por_id") @db.Uuid
+  comprovanteUrl       String?                @map("comprovante_url") @db.VarChar(2048)
+  justificativa        String?                @db.VarChar(500)
   criadoEm             DateTime               @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm         DateTime               @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   despesa              Despesa[]
   agendamento          Agendamento?           @relation(fields: [agendamentoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_agendamento_id")
   assinatura           Assinatura?            @relation(fields: [assinaturaId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_assinatura_id")
-  pagador              Tutor                  @relation(fields: [pagadorId], references: [id], onUpdate: NoAction, map: "fk_pagamento_pagador_id")
+  pagador              Tutor?                 @relation(fields: [pagadorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_pagador_id")
+  pedido               Pedido?                @relation(fields: [pedidoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_pedido_id")
+  pacote               PacoteDiarias?         @relation(fields: [pacoteId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_pacote_id")
+  assinaturaCliente    AssinaturaCliente?     @relation(fields: [assinaturaClienteId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_assinatura_cliente_id")
+  registradoPor        Usuario?               @relation("PagamentoRegistradoPor", fields: [registradoPorId], references: [id], onUpdate: NoAction, map: "fk_pagamento_registrado_por_id")
   recebedor            EmpresaEnterprise?     @relation(fields: [recebedorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_pagamento_recebedor_id")
   solicitacaoReembolso SolicitacaoReembolso[]
 
@@ -872,7 +1065,6 @@ model Pet {
   /// Raça escrita pelo tutor quando escolheu "Outra (digitar)".
   racaDescricao       String?               @map("raca_descricao") @db.VarChar(80)
   status              StatusPet
-  dataFalecimento     DateTime?             @map("data_falecimento") @db.Date
   /// Pet perdido: página pública /perdido/{codigoPublico} com cartaz e QR Code
   perdidoDesde        DateTime?             @map("perdido_desde") @db.Timestamptz(6)
   perdidoLocal        String?               @map("perdido_local") @db.VarChar(200)
@@ -891,16 +1083,26 @@ model Pet {
   despesa             Despesa[]
   documentoPet        DocumentoPet[]
   eventoCalendario    EventoCalendario[]
-  memorial            Memorial?
   fotoPet             FotoPet[]
   cuidadorDoDia       CuidadorDoDia[]
+  tarefasDoDia        TarefaDoDia[]
   raca                Raca                  @relation(fields: [racaId], references: [id], onUpdate: NoAction, map: "fk_pet_raca_id")
   planoAlimentar      PlanoAlimentar[]
   registroAlimentacao RegistroAlimentacao[]
+  registroPeso        RegistroPeso[]
+  registroSintoma     RegistroSintoma[]
+  registroCio         RegistroCio[]
+  cuidadoTemporario   CuidadoTemporario[]
+  passeio             Passeio[]
+  estoqueRacao        EstoqueRacao?
   registroClinico     RegistroClinico[]
   responsavelPet      ResponsavelPet[]
   solicitacaoServico  SolicitacaoServico[]
   rotina              Rotina[]
+  pedido              Pedido[]
+  pacoteDiarias       PacoteDiarias[]
+  assinaturaCliente   AssinaturaCliente[]
+  turmas              PetTurma[]
 
   @@index([racaId], map: "ix_pet_raca")
   @@map("pet")
@@ -923,6 +1125,133 @@ model PlanoAlimentar {
   @@map("plano_alimentar")
 }
 
+/// Produto vendido pela empresa (ração, petisco, acessório, medicamento): sem carrinho entre lojas.
+model Produto {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome            String             @db.VarChar(120)
+  descricao       String?
+  categoria       CategoriaProduto
+  preco           Decimal            @db.Decimal(12, 2)
+  /// Chave da foto no armazenamento.
+  fotoUrl         String?            @map("foto_url") @db.VarChar(2048)
+  /// Sem número, a empresa não controla estoque pelo Jaguara.
+  estoque         Int?
+  /// Com o estoque neste número ou abaixo, o produto aparece como "estoque baixo".
+  estoqueMinimo   Int?               @map("estoque_minimo")
+  ativo           Boolean            @default(true)
+  excluidoEm      DateTime?          @map("excluido_em") @db.Timestamptz(6)
+  empresaId       String             @map("empresa_id") @db.Uuid
+  criadoEm        DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm    DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa         EmpresaEnterprise  @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_produto_empresa_id")
+  itemPedido      ItemPedido[]
+  itemAtendimento ItemAtendimento[]
+  movimentos      MovimentoEstoque[]
+
+  @@index([empresaId, ativo], map: "ix_produto_empresa")
+  @@map("produto")
+}
+
+/// Entrada, saída e contagem à mão, e a baixa da venda, da reserva e da devolução, com o saldo depois.
+model MovimentoEstoque {
+  id            String               @id(map: "pk_movimento_estoque") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  produtoId     String               @map("produto_id") @db.Uuid
+  tipo          TipoMovimentoEstoque
+  /// Com sinal: + entra, - sai.
+  quantidade    Int
+  saldo         Int
+  motivo        String?              @db.VarChar(200)
+  usuarioId     String?              @map("usuario_id") @db.Uuid
+  pedidoId      String?              @map("pedido_id") @db.Uuid
+  atendimentoId String?              @map("atendimento_id") @db.Uuid
+  criadoEm      DateTime             @default(now()) @map("criado_em") @db.Timestamptz(6)
+  produto       Produto              @relation(fields: [produtoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_movimento_estoque_produto_id")
+  usuario       Usuario?             @relation("MovimentoEstoqueUsuario", fields: [usuarioId], references: [id], onUpdate: NoAction, map: "fk_movimento_estoque_usuario_id")
+  pedido        Pedido?              @relation(fields: [pedidoId], references: [id], onUpdate: NoAction, map: "fk_movimento_estoque_pedido_id")
+  atendimento   Atendimento?         @relation(fields: [atendimentoId], references: [id], onUpdate: NoAction, map: "fk_movimento_estoque_atendimento_id")
+
+  @@index([produtoId, criadoEm(sort: Desc)], map: "ix_movimento_estoque_produto")
+  @@map("movimento_estoque")
+}
+
+/// Reserva de produtos numa loja: retirar no local ou entrega feita pela própria loja.
+model Pedido {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo            String             @unique @db.VarChar(16)
+  status            StatusPedido       @default(RESERVADO)
+  entrega           EntregaPedido      @default(RETIRADA)
+  enderecoEntrega   String?            @map("endereco_entrega") @db.VarChar(255)
+  observacao        String?            @db.VarChar(500)
+  total             Decimal            @db.Decimal(12, 2)
+  empresaId         String             @map("empresa_id") @db.Uuid
+  /// Quem pediu pelo app; uma venda de balcão pode ter só o cliente da empresa.
+  tutorId           String?            @map("tutor_id") @db.Uuid
+  clienteId         String?            @map("cliente_id") @db.Uuid
+  petId             String?            @map("pet_id") @db.Uuid
+  criadoEm          DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm      DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa           EmpresaEnterprise  @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_pedido_empresa_id")
+  tutor             Tutor?             @relation(fields: [tutorId], references: [id], onUpdate: NoAction, map: "fk_pedido_tutor_id")
+  cliente           Cliente?           @relation(fields: [clienteId], references: [id], onUpdate: NoAction, map: "fk_pedido_cliente_id")
+  pet               Pet?               @relation(fields: [petId], references: [id], onUpdate: NoAction, map: "fk_pedido_pet_id")
+  itens             ItemPedido[]
+  pagamento         Pagamento[]
+  movimentosEstoque MovimentoEstoque[]
+
+  @@index([empresaId, criadoEm(sort: Desc)], map: "ix_pedido_empresa")
+  @@map("pedido")
+}
+
+model ItemPedido {
+  id            String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quantidade    Int
+  valorUnitario Decimal @map("valor_unitario") @db.Decimal(12, 2)
+  pedidoId      String  @map("pedido_id") @db.Uuid
+  produtoId     String  @map("produto_id") @db.Uuid
+  pedido        Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_item_pedido_pedido_id")
+  produto       Produto @relation(fields: [produtoId], references: [id], onUpdate: NoAction, map: "fk_item_pedido_produto_id")
+
+  @@map("item_pedido")
+}
+
+/// Pacote de diárias (creche ou hospedagem) vendido para um pet: cada entrada gasta uma diária.
+model PacoteDiarias {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  diariasTotal  Int               @map("diarias_total")
+  diariasUsadas Int               @default(0) @map("diarias_usadas")
+  valor         Decimal           @db.Decimal(12, 2)
+  validoAte     DateTime?         @map("valido_ate") @db.Date
+  canceladoEm   DateTime?         @map("cancelado_em") @db.Timestamptz(6)
+  empresaId     String            @map("empresa_id") @db.Uuid
+  servicoId     String            @map("servico_id") @db.Uuid
+  petId         String            @map("pet_id") @db.Uuid
+  criadoEm      DateTime          @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm  DateTime          @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa       EmpresaEnterprise @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_pacote_diarias_empresa_id")
+  servico       Servico           @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_pacote_diarias_servico_id")
+  pet           Pet               @relation(fields: [petId], references: [id], onUpdate: NoAction, map: "fk_pacote_diarias_pet_id")
+  agendamento   Agendamento[]
+  pagamento     Pagamento[]
+
+  @@index([petId], map: "ix_pacote_diarias_pet")
+  @@map("pacote_diarias")
+}
+
+/// Diário da estadia: o que a empresa conta ao tutor durante a hospedagem ou a creche.
+model RegistroEstadia {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  texto         String      @db.VarChar(1000)
+  fotoUrl       String?     @map("foto_url") @db.VarChar(2048)
+  agendamentoId String      @map("agendamento_id") @db.Uuid
+  autorId       String      @map("autor_id") @db.Uuid
+  criadoEm      DateTime    @default(now()) @map("criado_em") @db.Timestamptz(6)
+  agendamento   Agendamento @relation(fields: [agendamentoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_registro_estadia_agendamento_id")
+  autor         Usuario     @relation(fields: [autorId], references: [id], onUpdate: NoAction, map: "fk_registro_estadia_autor_id")
+
+  @@index([agendamentoId, criadoEm], map: "ix_registro_estadia_agendamento")
+  @@map("registro_estadia")
+}
+
 model Raca {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nome         String   @db.VarChar(255)
@@ -936,18 +1265,24 @@ model Raca {
 }
 
 model Recurso {
-  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nome           String            @db.VarChar(255)
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome           String               @db.VarChar(255)
   tipo           TipoRecurso
+  /// Quantos pets cabem ao mesmo tempo numa estadia (baia, quarto, sala da creche).
+  capacidade     Int                  @default(1)
   ativo          Boolean
   /// Excluído pela empresa (UC-38 FA2): sai do catálogo, mas continua nos agendamentos antigos.
-  excluidoEm     DateTime?         @map("excluido_em") @db.Timestamptz(6)
-  empresaId      String            @map("empresa_id") @db.Uuid
-  criadoEm       DateTime          @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm   DateTime          @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  excluidoEm     DateTime?            @map("excluido_em") @db.Timestamptz(6)
+  empresaId      String               @map("empresa_id") @db.Uuid
+  criadoEm       DateTime             @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm   DateTime             @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   agendamento    Agendamento[]
   horarioAtuacao HorarioAtuacao[]
-  empresa        EmpresaEnterprise @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_recurso_empresa_id")
+  empresa        EmpresaEnterprise    @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_recurso_empresa_id")
+  exigidoPor     ServicoRecurso[]
+  ocupacoes      AgendamentoRecurso[]
+  /// Turma da creche: os pets dela.
+  pets           PetTurma[]
 
   @@map("recurso")
 }
@@ -1020,22 +1355,31 @@ model ResponsavelPet {
 }
 
 model Servico {
-  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nome               String               @db.VarChar(255)
+  id                 String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome               String                 @db.VarChar(255)
   descricao          String
   categoria          CategoriaServico
-  preco              Decimal              @db.Decimal(12, 2)
-  duracaoMinutos     Int                  @map("duracao_minutos")
+  preco              Decimal                @db.Decimal(12, 2)
+  duracaoMinutos     Int                    @map("duracao_minutos")
+  /// Por atendimento (consulta, banho) ou por diária (hospedagem e creche).
+  cobranca           CobrancaServico        @default(POR_ATENDIMENTO)
+  /// Diária: entrada a partir de e saída até (check-in e check-out). Vazio: o tutor escolhe a hora.
+  horaEntrada        DateTime?              @map("hora_entrada") @db.Time(6)
+  horaSaida          DateTime?              @map("hora_saida") @db.Time(6)
   ativo              Boolean
   /// Excluído pela empresa (UC-38 FA2): sai do catálogo, mas continua nos agendamentos antigos.
-  excluidoEm         DateTime?            @map("excluido_em") @db.Timestamptz(6)
-  empresaId          String               @map("empresa_id") @db.Uuid
-  criadoEm           DateTime             @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm       DateTime             @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  excluidoEm         DateTime?              @map("excluido_em") @db.Timestamptz(6)
+  empresaId          String                 @map("empresa_id") @db.Uuid
+  criadoEm           DateTime               @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm       DateTime               @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   agendamento        Agendamento[]
   itemAtendimento    ItemAtendimento[]
-  empresa            EmpresaEnterprise    @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_servico_empresa_id")
+  empresa            EmpresaEnterprise      @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_servico_empresa_id")
   solicitacaoServico SolicitacaoServico[]
+  pacoteDiarias      PacoteDiarias[]
+  recursosExigidos   ServicoRecurso[]
+  adicionais         SolicitacaoAdicional[]
+  itensPlano         ItemPlanoCliente[]
 
   @@map("servico")
 }
@@ -1060,6 +1404,8 @@ model SolicitacaoPrivacidade {
   dataSolicitacao DateTime                     @map("data_solicitacao") @db.Timestamptz(6)
   status          StatusSolicitacaoPrivacidade
   dataConclusao   DateTime?                    @map("data_conclusao") @db.Timestamptz(6)
+  /// Exclusão da conta da empresa: quando acaba o prazo de arrependimento (30 dias)
+  executarEm      DateTime?                    @map("executar_em") @db.Timestamptz(6)
   usuarioId       String                       @map("usuario_id") @db.Uuid
   criadoEm        DateTime                     @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm    DateTime                     @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
@@ -1075,10 +1421,14 @@ model SolicitacaoReembolso {
   dataSolicitacao DateTime        @map("data_solicitacao") @db.Timestamptz(6)
   status          StatusReembolso
   dataAnalise     DateTime?       @map("data_analise") @db.Timestamptz(6)
+  /// Resposta da empresa ao tutor (obrigatória ao negar).
+  resposta        String?         @db.VarChar(500)
+  analisadoPorId  String?         @map("analisado_por_id") @db.Uuid
   pagamentoId     String          @map("pagamento_id") @db.Uuid
   criadoEm        DateTime        @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm    DateTime        @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   pagamento       Pagamento       @relation(fields: [pagamentoId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_reembolso_pagamento_id")
+  analisadoPor    Usuario?        @relation("ReembolsoAnalisadoPor", fields: [analisadoPorId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_reembolso_analisado_por_id")
 
   @@map("solicitacao_reembolso")
 }
@@ -1090,6 +1440,8 @@ model SolicitacaoServico {
   status               StatusSolicitacao
   motivoRecusa         String?                @map("motivo_recusa")
   observacoes          String?
+  /// Estadia: quantas diárias o tutor pediu (a saída é a entrada mais as diárias).
+  diarias              Int?
   tutorId              String                 @map("tutor_id") @db.Uuid
   petId                String                 @map("pet_id") @db.Uuid
   servicoId            String                 @map("servico_id") @db.Uuid
@@ -1097,6 +1449,7 @@ model SolicitacaoServico {
   atualizadoEm         DateTime               @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   agendamento          Agendamento?
   historicoSolicitacao HistoricoSolicitacao[]
+  adicionais           SolicitacaoAdicional[]
   pet                  Pet                    @relation(fields: [petId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_servico_pet_id")
   servico              Servico                @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_servico_servico_id")
   tutor                Tutor                  @relation(fields: [tutorId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_servico_tutor_id")
@@ -1172,6 +1525,13 @@ model Tutor {
   assinatura          Assinatura[]
   avaliacao           Avaliacao[]
   cuidadorDoDia       CuidadorDoDia[]
+  tarefasDoDia        TarefaDoDia[]
+  registroPeso        RegistroPeso[]
+  registroSintoma     RegistroSintoma[]
+  registroCio         RegistroCio[]
+  cuidadosRecebidos   CuidadoTemporario[]  @relation("CuidadoDoSitter")
+  cuidadosConvidados  CuidadoTemporario[]  @relation("CuidadoConvidadoPor")
+  passeio             Passeio[]
   cliente             Cliente[]
   conversa            Conversa[]
   pagamento           Pagamento[]
@@ -1179,6 +1539,9 @@ model Tutor {
   solicitacaoServico  SolicitacaoServico[]
   demonstracao        Demonstracao[]
   usuario             Usuario              @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_tutor_heranca")
+
+  pedido            Pedido[]
+  assinaturaCliente AssinaturaCliente[]
 
   @@map("tutor")
 }
@@ -1190,6 +1553,8 @@ model Usuario {
   email                   String                    @unique @db.VarChar(255)
   senhaHash               String?                   @map("senha_hash") @db.VarChar(255)
   telefone                String?                   @db.VarChar(255)
+  /// Foto de perfil (chave no armazenamento): aparece para a família no "Quem cuida hoje".
+  fotoUrl                 String?                   @map("foto_url") @db.VarChar(255)
   status                  StatusConta
   emailConfirmado         Boolean                   @map("email_confirmado")
   tentativasLoginFalhas   Int                       @map("tentativas_login_falhas")
@@ -1231,6 +1596,13 @@ model Usuario {
   doseRegistrada          DoseRegistrada[]
   fotoPet                 FotoPet[]
   perfil                  PerfilAcesso              @relation(fields: [perfilId], references: [id], onUpdate: NoAction, map: "fk_usuario_perfil_id")
+
+  pagamentoRegistrado  Pagamento[]            @relation("PagamentoRegistradoPor")
+  movimentosEstoque    MovimentoEstoque[]     @relation("MovimentoEstoqueUsuario")
+  reembolsosAnalisados SolicitacaoReembolso[] @relation("ReembolsoAnalisadoPor")
+  registroEstadia      RegistroEstadia[]
+
+  configuracoesPagamento ConfiguracaoPagamento[] @relation("ConfiguracaoPagamentoPor")
 
   @@map("usuario")
 }
@@ -1313,6 +1685,11 @@ enum EscopoAcesso {
   ALERGIAS
   DOCUMENTOS
   LINHA_DO_TEMPO
+  PESO
+  ALIMENTACAO
+  ROTINAS
+  SINTOMAS
+  CIO
   EDICAO_CLINICA
 
   @@map("escopo_acesso")
@@ -1354,6 +1731,10 @@ enum MetodoPagamento {
   CARTAO_DEBITO
   PIX
   BOLETO
+  DINHEIRO
+
+  /// Escolhido pelo tutor na página do Mercado Pago; vira o meio real na confirmação.
+  MERCADO_PAGO
 
   @@map("metodo_pagamento")
 }
@@ -1477,9 +1858,19 @@ enum StatusPagamento {
 enum StatusPet {
   ATIVO
   ARQUIVADO
-  FALECIDO
 
   @@map("status_pet")
+}
+
+enum TipoMovimentoEstoque {
+  ENTRADA
+  SAIDA
+  CONTAGEM
+  VENDA
+  RESERVA
+  DEVOLUCAO
+
+  @@map("tipo_movimento_estoque")
 }
 
 enum StatusReembolso {
@@ -1506,6 +1897,7 @@ enum StatusSolicitacaoPrivacidade {
   EM_PROCESSAMENTO
   CONCLUIDA
   NEGADA
+  CANCELADA
 
   @@map("status_solicitacao_privacidade")
 }
@@ -1580,14 +1972,6 @@ enum TipoIntegracao {
   @@map("tipo_integracao")
 }
 
-enum TipoItemMemorial {
-  FOTO
-  TEXTO
-  HOMENAGEM
-
-  @@map("tipo_item_memorial")
-}
-
 enum PlanoEmpresa {
   ESSENCIAL
   EQUIPE
@@ -1627,6 +2011,7 @@ enum TipoRecurso {
   BAIA
   VEICULO
   OUTRO
+  TURMA
 
   @@map("tipo_recurso")
 }
@@ -1662,6 +2047,7 @@ enum TipoRotina {
   ESCOVACAO
   AREIA
   ALIMENTACAO
+  PESAGEM
   OUTRO
 
   @@map("tipo_rotina")
@@ -1691,4 +2077,183 @@ enum TipoToken {
   RECUPERACAO_SENHA
 
   @@map("tipo_token")
+}
+
+enum CobrancaServico {
+  POR_ATENDIMENTO
+  POR_DIARIA
+
+  @@map("cobranca_servico")
+}
+
+enum CategoriaProduto {
+  ALIMENTACAO
+  PETISCO
+  HIGIENE
+  ACESSORIO
+  BRINQUEDO
+  MEDICAMENTO
+  OUTRO
+
+  @@map("categoria_produto")
+}
+
+enum StatusPedido {
+  RESERVADO
+  SEPARADO
+  ENTREGUE
+  CANCELADO
+
+  @@map("status_pedido")
+}
+
+enum EntregaPedido {
+  RETIRADA
+  ENTREGA_DA_LOJA
+
+  @@map("entrega_pedido")
+}
+
+/// Recursos que o serviço ocupa ao mesmo tempo, além da sala ou do profissional (ex.: aparelho de anestesia).
+model ServicoRecurso {
+  servicoId String  @map("servico_id") @db.Uuid
+  recursoId String  @map("recurso_id") @db.Uuid
+  servico   Servico @relation(fields: [servicoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_servico_recurso_servico_id")
+  recurso   Recurso @relation(fields: [recursoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_servico_recurso_recurso_id")
+
+  @@id([servicoId, recursoId], map: "pk_servico_recurso")
+  @@map("servico_recurso")
+}
+
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// Recurso extra ocupado pelo agendamento no mesmo intervalo; sai quando o agendamento é cancelado.
+model AgendamentoRecurso {
+  agendamentoId  String      @map("agendamento_id") @db.Uuid
+  recursoId      String      @map("recurso_id") @db.Uuid
+  dataHoraInicio DateTime    @map("data_hora_inicio") @db.Timestamptz(6)
+  dataHoraFim    DateTime    @map("data_hora_fim") @db.Timestamptz(6)
+  agendamento    Agendamento @relation(fields: [agendamentoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agendamento_recurso_agendamento_id")
+  recurso        Recurso     @relation(fields: [recursoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_recurso_recurso_id")
+
+  @@id([agendamentoId, recursoId], map: "pk_agendamento_recurso")
+  @@map("agendamento_recurso")
+}
+
+/// Serviços pedidos pelo tutor depois do principal, na mesma visita (ex.: banho, depois tosa).
+model SolicitacaoAdicional {
+  solicitacaoId String             @map("solicitacao_id") @db.Uuid
+  ordem         Int
+  servicoId     String             @map("servico_id") @db.Uuid
+  solicitacao   SolicitacaoServico @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_solicitacao_adicional_solicitacao_id")
+  servico       Servico            @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_solicitacao_adicional_servico_id")
+
+  @@id([solicitacaoId, ordem], map: "pk_solicitacao_adicional")
+  @@map("solicitacao_adicional")
+}
+
+/// Plano mensal que a empresa oferece aos clientes (ex.: 4 banhos por mês).
+model PlanoCliente {
+  id           String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome         String              @db.VarChar(120)
+  descricao    String?             @db.VarChar(500)
+  valorMensal  Decimal             @map("valor_mensal") @db.Decimal(12, 2)
+  ativo        Boolean             @default(true)
+  empresaId    String              @map("empresa_id") @db.Uuid
+  criadoEm     DateTime            @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm DateTime            @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  empresa      EmpresaEnterprise   @relation(fields: [empresaId], references: [id], onUpdate: NoAction, map: "fk_plano_cliente_empresa_id")
+  itens        ItemPlanoCliente[]
+  assinaturas  AssinaturaCliente[]
+
+  @@map("plano_cliente")
+}
+
+/// Quantas vezes por mês o plano cobre cada serviço.
+model ItemPlanoCliente {
+  planoId       String       @map("plano_id") @db.Uuid
+  servicoId     String       @map("servico_id") @db.Uuid
+  quantidadeMes Int          @map("quantidade_mes")
+  plano         PlanoCliente @relation(fields: [planoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_item_plano_cliente_plano_id")
+  servico       Servico      @relation(fields: [servicoId], references: [id], onUpdate: NoAction, map: "fk_item_plano_cliente_servico_id")
+
+  @@id([planoId, servicoId], map: "pk_item_plano_cliente")
+  @@map("item_plano_cliente")
+}
+
+/// Assinatura de um pet num plano da empresa: cobrança automática no cartão ou mensalidade paga no app ou no local.
+model AssinaturaCliente {
+  id             String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status         StatusAssinaturaCliente @default(PENDENTE)
+  /// Cobrança automática: assinatura recorrente na conta Mercado Pago da empresa.
+  gatewayId      String?                 @unique @map("gateway_id") @db.VarChar(255)
+  urlAutorizacao String?                 @map("url_autorizacao") @db.VarChar(2048)
+  periodoInicio  DateTime?               @map("periodo_inicio") @db.Timestamptz(6)
+  periodoAte     DateTime?               @map("periodo_ate") @db.Timestamptz(6)
+  canceladaEm    DateTime?               @map("cancelada_em") @db.Timestamptz(6)
+  planoId        String                  @map("plano_id") @db.Uuid
+  petId          String                  @map("pet_id") @db.Uuid
+  tutorId        String?                 @map("tutor_id") @db.Uuid
+  criadoEm       DateTime                @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm   DateTime                @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  plano          PlanoCliente            @relation(fields: [planoId], references: [id], onUpdate: NoAction, map: "fk_assinatura_cliente_plano_id")
+  pet            Pet                     @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assinatura_cliente_pet_id")
+  tutor          Tutor?                  @relation(fields: [tutorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_assinatura_cliente_tutor_id")
+  agendamentos   Agendamento[]
+  pagamentos     Pagamento[]
+
+  @@index([petId, status], map: "ix_assinatura_cliente_pet")
+  @@map("assinatura_cliente")
+}
+
+enum StatusAssinaturaCliente {
+  PENDENTE
+  ATIVA
+  ATRASADA
+  CANCELADA
+
+  @@map("status_assinatura_cliente")
+}
+
+/// Conta Mercado Pago do Jaguara, configurada na administração (uma linha só). Credenciais cifradas.
+model ConfiguracaoPagamento {
+  id                    Int      @id @default(1)
+  accessTokenCifrado    Bytes?   @map("access_token_cifrado")
+  webhookSegredoCifrado Bytes?   @map("webhook_segredo_cifrado")
+  clientId              String?  @map("client_id") @db.VarChar(64)
+  clientSecretCifrado   Bytes?   @map("client_secret_cifrado")
+  taxaPlataforma        Decimal  @default(0) @map("taxa_plataforma") @db.Decimal(5, 2)
+  contaNome             String?  @map("conta_nome") @db.VarChar(255)
+  contaId               String?  @map("conta_id") @db.VarChar(64)
+  configuradaPorId      String?  @map("configurada_por_id") @db.Uuid
+  atualizadoEm          DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  configuradaPor        Usuario? @relation("ConfiguracaoPagamentoPor", fields: [configuradaPorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_configuracao_pagamento_configurada_por_id")
+
+  @@map("configuracao_pagamento")
+}
+
+/// Pets de cada turma da creche (recurso TURMA): a diária usa o horário e a vaga da turma do pet.
+model PetTurma {
+  recursoId String   @map("recurso_id") @db.Uuid
+  petId     String   @map("pet_id") @db.Uuid
+  desde     DateTime @default(now()) @db.Timestamptz(6)
+  recurso   Recurso  @relation(fields: [recursoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_pet_turma_recurso_id")
+  pet       Pet      @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_pet_turma_pet_id")
+
+  @@id([recursoId, petId], map: "pk_pet_turma")
+  @@index([petId], map: "ix_pet_turma_pet")
+  @@map("pet_turma")
+}
+
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// Profissional a mais no agendamento, ocupado no mesmo intervalo (sai quando o agendamento é cancelado).
+model AgendamentoProfissional {
+  agendamentoId  String                @map("agendamento_id") @db.Uuid
+  funcionarioId  String                @map("funcionario_id") @db.Uuid
+  dataHoraInicio DateTime              @map("data_hora_inicio") @db.Timestamptz(6)
+  dataHoraFim    DateTime              @map("data_hora_fim") @db.Timestamptz(6)
+  agendamento    Agendamento           @relation(fields: [agendamentoId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agendamento_profissional_agendamento_id")
+  funcionario    FuncionarioEnterprise @relation(fields: [funcionarioId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_agendamento_profissional_funcionario_id")
+
+  @@id([agendamentoId, funcionarioId], map: "pk_agendamento_profissional")
+  @@map("agendamento_profissional")
 }

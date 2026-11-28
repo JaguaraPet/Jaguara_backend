@@ -40,7 +40,7 @@ export class AlimentacaoService {
     usuario: UsuarioAutenticado,
     petId: string,
   ): Promise<PlanoAlimentar | null> {
-    await this.garantirResponsavel(usuario, petId);
+    await this.garantirResponsavel(usuario, petId, true);
     const plano = await this.planoAtivo(petId);
     return plano ? this.respostaPlano(plano) : null;
   }
@@ -85,7 +85,7 @@ export class AlimentacaoService {
     petId: string,
     data?: string,
   ): Promise<{ data: string; refeicoes: Refeicao[] } & ResumoDoDia> {
-    await this.garantirResponsavel(usuario, petId);
+    await this.garantirResponsavel(usuario, petId, true);
     const dia = diaDeBrasilia(
       data ? new Date(`${data}T12:00:00-03:00`) : new Date(),
     );
@@ -120,7 +120,7 @@ export class AlimentacaoService {
       observacao?: string;
     },
   ): Promise<Refeicao & ResumoDoDia> {
-    await this.garantirResponsavel(usuario, petId);
+    await this.garantirResponsavel(usuario, petId, true);
     const quando = new Date(dados.dataHora);
     if (quando.getTime() > Date.now() + 5 * 60_000) {
       throw Erros.dadosInvalidos(
@@ -170,13 +170,18 @@ export class AlimentacaoService {
     };
   }
 
+  /** Com sitter = true, o pet sitter com o escopo ALIMENTACAO também passa (ver e registrar). */
   private async garantirResponsavel(
     usuario: UsuarioAutenticado,
     petId: string,
+    sitter = false,
   ) {
-    const nivel = await this.politicaPet.nivel(usuario, petId);
-    if (nivel !== 'RESPONSAVEL_PRINCIPAL' && nivel !== 'RESPONSAVEL')
-      throw Erros.naoEncontrado('Pet não encontrado');
+    const pode = sitter
+      ? await this.politicaPet.podeCuidar(usuario, petId, 'ALIMENTACAO')
+      : ['RESPONSAVEL_PRINCIPAL', 'RESPONSAVEL'].includes(
+          await this.politicaPet.nivel(usuario, petId),
+        );
+    if (!pode) throw Erros.naoEncontrado('Pet não encontrado');
   }
 
   private respostaPlano(p: {

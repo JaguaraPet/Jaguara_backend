@@ -11,6 +11,8 @@ import {
 } from '../../acesso/aplicacao/autenticacao.service';
 import { criarClinicaDemonstracao } from './clinica-demonstracao';
 import { FotosDemonstracao } from './fotos-demonstracao';
+import { TIPOS_DEMONSTRACAO } from '../dominio/tipos-demonstracao';
+import type { TipoDemonstracao } from '../dominio/tipos-demonstracao';
 
 export interface DemonstracaoCriada {
   sessao: Tokens;
@@ -22,9 +24,11 @@ export interface DemonstracaoCriada {
 }
 
 /**
- * Demonstração pública: cada visitante ganha uma clínica própria e temporária, com dados
+ * Demonstração pública: cada visitante ganha uma empresa própria e temporária (do tipo que
+ * escolheu: clínica, pet shop, hotel, creche ou casa de cuidado), com dados
  * fictícios, e entra direto nela. A clínica não aparece na busca dos tutores, não envia e-mails
- * e é desativada quando expira.
+ * e é desativada quando expira. Na demonstração do tutor, a tutora é cliente de uma empresa de
+ * cada tipo, para ver o app com clínica, pet shop, hotel, creche e casa de cuidado.
  */
 @Injectable()
 export class DemonstracaoService {
@@ -48,7 +52,11 @@ export class DemonstracaoService {
     }
   }
 
-  async criar(ip?: string): Promise<DemonstracaoCriada> {
+  async criar(
+    ip?: string,
+    tipo: TipoDemonstracao = 'CLINICA_VETERINARIA',
+    paraTutor = false,
+  ): Promise<DemonstracaoCriada> {
     this.habilitada();
     await this.expirarAntigas();
     const agora = new Date();
@@ -68,6 +76,8 @@ export class DemonstracaoService {
           senhaHash: null,
           ipOrigem: ip,
           comFotos,
+          tipo,
+          comHotelDaTutora: paraTutor,
         });
         await tx.demonstracao.create({
           data: {
@@ -82,6 +92,41 @@ export class DemonstracaoService {
       },
       { timeout: 60_000, maxWait: 10_000 },
     );
+    // Uma transação por empresa: cada uma leva alguns segundos para montar.
+    if (paraTutor) {
+      for (const outroTipo of TIPOS_DEMONSTRACAO.filter((t) => t !== tipo)) {
+        await this.prisma.$transaction(
+          async (tx) => {
+            const outra = await criarClinicaDemonstracao(tx, {
+              agora,
+              sufixo: randomBytes(6).toString('hex'),
+              cifragem: this.cifragem,
+              senhaHash: null,
+              ipOrigem: ip,
+              comFotos,
+              tipo: outroTipo,
+              tutora: {
+                tutorId: clinica.tutorId,
+                pets: clinica.petsDaTutora,
+              },
+              comHotelDaTutora: true,
+            });
+            // Registro próprio: a empresa expira junto e só a tutora dela a encontra na busca.
+            // O código é aleatório e não serve para entrar (a entrada usa o da primeira).
+            await tx.demonstracao.create({
+              data: {
+                empresaId: outra.empresaId,
+                tutorId: clinica.tutorId,
+                codigoTutor: hash(randomBytes(24).toString('base64url')),
+                ipOrigem: ip?.slice(0, 255),
+                expiraEm,
+              },
+            });
+          },
+          { timeout: 60_000, maxWait: 10_000 },
+        );
+      }
+    }
     this.logger.log(`Demonstração criada para a empresa ${clinica.empresaId}`);
 
     return {

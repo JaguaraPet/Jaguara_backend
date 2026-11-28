@@ -1,4 +1,5 @@
 import { ErroNegocio } from '../../../compartilhado/erros/erro-negocio';
+import type { ContasService } from '../../financeiro/aplicacao/contas.service';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { hojeEmBrasilia, ResumoDoDiaService } from './resumo-do-dia.service';
@@ -35,6 +36,7 @@ describe('ResumoDoDiaService', () => {
   const agora = new Date('2026-11-22T02:00:00Z');
   let prisma: Record<string, Record<string, jest.Mock>>;
   let servico: ResumoDoDiaService;
+  let contas: Record<string, jest.Mock>;
 
   beforeEach(() => {
     prisma = {
@@ -79,7 +81,33 @@ describe('ResumoDoDiaService', () => {
           ]),
       },
     };
-    servico = new ResumoDoDiaService(prisma as unknown as PrismaService);
+    // O que falta receber vem das contas (atendimentos, pedidos e pacotes sem pagamento).
+    contas = {
+      listar: jest.fn().mockResolvedValue([
+        {
+          tipo: 'ATENDIMENTO',
+          id: 'a1',
+          descricao: 'Vacina V10',
+          cliente: 'Ana',
+          pet: 'Thor',
+          saldo: 120,
+          data: agora.toISOString(),
+        },
+        {
+          tipo: 'PEDIDO',
+          id: 'p2',
+          descricao: 'Pedido P-ABC123',
+          cliente: 'Bruno',
+          saldo: 80.5,
+          data: agora.toISOString(),
+        },
+      ]),
+      resumosDeAgendamentos: jest.fn().mockResolvedValue(new Map()),
+    };
+    servico = new ResumoDoDiaService(
+      prisma as unknown as PrismaService,
+      contas as unknown as ContasService,
+    );
   });
 
   it('deve usar a data de Brasília, e não a de UTC', () => {
@@ -108,7 +136,12 @@ describe('ResumoDoDiaService', () => {
       expect.objectContaining({ total: 2, valor: '200.50' }),
     );
     expect(resumo.cobrancas?.itens[1]).toEqual(
-      expect.objectContaining({ descricao: 'Cobrança', petNome: null }),
+      expect.objectContaining({
+        tipo: 'PEDIDO',
+        descricao: 'Pedido P-ABC123',
+        petNome: null,
+        valor: '80.50',
+      }),
     );
     expect(resumo.semana).toEqual({ faturamento: '300.00', atendimentos: 4 });
   });
@@ -123,7 +156,7 @@ describe('ResumoDoDiaService', () => {
     const resumo = await servico.resumo(atendente, 'e1', agora);
     expect(resumo.cobrancas).toBeNull();
     expect(resumo.semana.faturamento).toBeNull();
-    expect(prisma.pagamento.findMany).not.toHaveBeenCalled();
+    expect(contas.listar).not.toHaveBeenCalled();
   });
 
   it('deve negar o resumo de outra empresa', async () => {

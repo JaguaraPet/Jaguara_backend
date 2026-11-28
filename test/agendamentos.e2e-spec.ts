@@ -254,6 +254,60 @@ describe('UC-39 e UC-24 · Agendamento pela empresa e agenda (API)', () => {
       .expect(409);
   });
 
+  it('UC-24 FA15: a remarcação espera o aceite do tutor no app; aceitar confirma e recusar cancela', async () => {
+    const criado = await autorizado(http().post('/v1/agendamentos'))
+      .send({ servicoId, petId: mia, dataHoraInicio: mais(amanha9h, 540) })
+      .expect(201);
+    const id = (criado.body as Agendamento).id;
+    const remarcado = await autorizado(http().patch(`/v1/agendamentos/${id}`))
+      .send({
+        dataHoraInicio: mais(amanha9h, 600),
+        dataHoraFim: mais(amanha9h, 660),
+      })
+      .expect(200);
+    expect(remarcado.body).toMatchObject({ remarcadoDe: mais(amanha9h, 540) });
+
+    // A empresa não responde pelo tutor.
+    await autorizado(
+      http().post(`/v1/agendamentos/${id}/remarcacao/aceite`),
+    ).expect(403);
+    const aceito = await http()
+      .post(`/v1/agendamentos/${id}/remarcacao/aceite`)
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(201);
+    expect(
+      (aceito.body as Agendamento & { remarcadoDe?: string }).remarcadoDe,
+    ).toBeUndefined();
+    expect(
+      (aceito.body as Agendamento & { confirmadoEm?: string }).confirmadoEm,
+    ).toBeDefined();
+    const deNovo = await http()
+      .post(`/v1/agendamentos/${id}/remarcacao/aceite`)
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(409);
+    expect(deNovo.body).toMatchObject({ codigo: 'SEM_REMARCACAO' });
+
+    await autorizado(http().patch(`/v1/agendamentos/${id}`))
+      .send({
+        dataHoraInicio: mais(amanha9h, 660),
+        dataHoraFim: mais(amanha9h, 720),
+      })
+      .expect(200);
+    await http()
+      .post(`/v1/agendamentos/${id}/remarcacao/recusa`)
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(204);
+    const depois = await prisma.agendamento.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(depois.status).toBe('CANCELADO');
+    expect(depois.remarcadoDe).toBeNull();
+    const avisos = await prisma.notificacao.count({
+      where: { destinatarioId: empresaId, origemId: id },
+    });
+    expect(avisos).toBe(2);
+  });
+
   it('deve negar agendamento para pet sem vínculo com a empresa', async () => {
     const raca = await prisma.raca.findFirstOrThrow();
     const estranho = await prisma.pet.create({

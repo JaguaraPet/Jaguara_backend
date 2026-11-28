@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -18,9 +20,12 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
+  Matches,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import {
   Autenticado,
@@ -37,6 +42,7 @@ import {
 } from '../aplicacao/catalogo.service';
 import type {
   CategoriaServico,
+  CobrancaServico,
   TipoRecurso,
 } from '../aplicacao/catalogo.service';
 
@@ -81,9 +87,39 @@ export class ServicoEntradaDto {
   @Max(24 * 60 * 30)
   duracaoMinutos: number;
 
+  /** Por atendimento (consulta, banho) ou por diária (hospedagem e creche). */
+  @IsOptional()
+  @IsIn(['POR_ATENDIMENTO', 'POR_DIARIA'], {
+    message: 'Escolha como o serviço é cobrado',
+  })
+  cobranca?: CobrancaServico;
+
   @IsOptional()
   @IsBoolean()
   ativo?: boolean;
+
+  /** Diária: entrada a partir de ("HH:MM"); vazio ou null, o tutor escolhe a hora. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== '')
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'Informe a entrada no formato HH:MM',
+  })
+  horaEntrada?: string | null;
+
+  /** Diária: saída até ("HH:MM"); antes da entrada, é no dia seguinte (hotel). */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== '')
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'Informe a saída no formato HH:MM',
+  })
+  horaSaida?: string | null;
+
+  /** Salas e equipamentos ocupados ao mesmo tempo (até 5). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, { message: 'Escolha até 5 recursos' })
+  @IsUUID('all', { each: true, message: 'Escolha recursos válidos' })
+  recursosExigidos?: string[];
 }
 
 export class RecursoEntradaDto {
@@ -92,10 +128,18 @@ export class RecursoEntradaDto {
   @MaxLength(255)
   nome: string;
 
-  @IsIn(['SALA', 'EQUIPAMENTO', 'BAIA', 'VEICULO', 'OUTRO'], {
+  @IsIn(['SALA', 'EQUIPAMENTO', 'BAIA', 'VEICULO', 'OUTRO', 'TURMA'], {
     message: 'Escolha um tipo de recurso válido',
   })
   tipo: TipoRecurso;
+
+  /** Quantos pets cabem ao mesmo tempo numa estadia (baia, quarto, turma da creche). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Informe as vagas' })
+  @Min(1, { message: 'Pelo menos uma vaga' })
+  @Max(500)
+  capacidade?: number;
 
   @IsOptional()
   @IsBoolean()

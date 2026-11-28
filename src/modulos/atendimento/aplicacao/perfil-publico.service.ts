@@ -26,6 +26,11 @@ export interface DadosPerfilPublico {
   horarioFuncionamento?: string | null;
   formasPagamento?: string[];
   politicaCancelamento?: string | null;
+  /** Produtos: a própria loja entrega? As regras (bairros, taxa, prazo) ficam no texto. */
+  fazEntrega?: boolean;
+  regrasEntrega?: string | null;
+  /** Pede o pagamento pelo app antes do horário (senão, paga antes, no dia ou depois). */
+  pagamentoAntecipado?: boolean;
 }
 
 const CAMPOS = {
@@ -40,6 +45,9 @@ const CAMPOS = {
   horarioFuncionamento: true,
   formasPagamento: true,
   politicaCancelamento: true,
+  fazEntrega: true,
+  regrasEntrega: true,
+  pagamentoAntecipado: true,
   enderecoLogradouro: true,
   enderecoNumero: true,
   enderecoBairro: true,
@@ -186,6 +194,15 @@ export class PerfilPublicoService {
         ...(dados.politicaCancelamento !== undefined
           ? { politicaCancelamento: vazioParaNulo(dados.politicaCancelamento) }
           : {}),
+        ...(dados.fazEntrega !== undefined
+          ? { fazEntrega: dados.fazEntrega }
+          : {}),
+        ...(dados.pagamentoAntecipado !== undefined
+          ? { pagamentoAntecipado: dados.pagamentoAntecipado }
+          : {}),
+        ...(dados.regrasEntrega !== undefined
+          ? { regrasEntrega: vazioParaNulo(dados.regrasEntrega) }
+          : {}),
       },
       select: CAMPOS,
     });
@@ -210,13 +227,28 @@ export class PerfilPublicoService {
             categoria: true,
             preco: true,
             duracaoMinutos: true,
+            cobranca: true,
           },
           orderBy: { nome: 'asc' },
+        },
+        // Vitrine de produtos (sem compra pela página: a reserva é pelo app).
+        produto: {
+          where: { ativo: true, excluidoEm: null },
+          select: {
+            id: true,
+            nome: true,
+            categoria: true,
+            preco: true,
+            fotoUrl: true,
+            estoque: true,
+          },
+          orderBy: { nome: 'asc' },
+          take: 100,
         },
       },
     });
     if (!empresa) throw Erros.naoEncontrado('Empresa não encontrada');
-    const { servico, ...dados } = empresa;
+    const { servico, produto, ...dados } = empresa;
     return {
       ...this.comLogo(dados),
       avaliacoes: await this.avaliacoes.publicas(empresa.id),
@@ -226,6 +258,18 @@ export class PerfilPublicoService {
         categoria: s.categoria,
         preco: Number(s.preco).toFixed(2),
         duracaoMinutos: s.duracaoMinutos,
+        cobranca: s.cobranca,
+      })),
+      produtos: produto.map((p) => ({
+        id: p.id,
+        nome: p.nome,
+        categoria: p.categoria,
+        preco: Number(p.preco).toFixed(2),
+        disponivel: p.estoque === null || p.estoque > 0,
+        fotoUrl:
+          p.fotoUrl && this.armazenamento
+            ? this.armazenamento.urlLeitura(p.fotoUrl, new Date(), 6 * 3600)
+            : null,
       })),
     };
   }

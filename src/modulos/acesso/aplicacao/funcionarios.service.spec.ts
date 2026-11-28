@@ -70,7 +70,12 @@ describe('FuncionariosService', () => {
         update: jest.fn(),
       },
       perfilAcesso: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'p1', empresaId: 'e1' }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          empresaId: 'e1',
+          nome: 'Atendente',
+          perfilPermissao: [],
+        }),
         findMany: jest.fn().mockResolvedValue([
           {
             id: 'p1',
@@ -174,6 +179,8 @@ describe('FuncionariosService', () => {
     prisma.perfilAcesso.findUnique.mockResolvedValueOnce({
       id: 'p9',
       empresaId: 'e9',
+      nome: 'Outro',
+      perfilPermissao: [],
     });
     expect(
       await codigo(

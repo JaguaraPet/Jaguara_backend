@@ -1,7 +1,9 @@
 /** Registro de atendimento (UC-23, DS-04): itens cobrados e integridade depois de finalizado. */
 
+/** Um serviço ou um produto vendido no atendimento (a conta junta os dois). */
 export interface ItemCobrado {
-  servicoId: string;
+  servicoId?: string;
+  produtoId?: string;
   quantidade: number;
   valorUnitario: number;
   observacao?: string;
@@ -12,7 +14,7 @@ export interface ItemCobrado {
  * atendimento entram pelo preço atual, já que são contratados naquele momento.
  */
 export function valorDoItem(
-  item: { servicoId: string },
+  item: { servicoId?: string },
   agendado: { servicoId: string; precoContratado: number },
   precoAtual: number,
 ): number {

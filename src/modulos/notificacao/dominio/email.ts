@@ -7,6 +7,7 @@ export type TipoEmail =
   | 'COMPROVANTE_CONSENTIMENTO'
   | 'AGENDAMENTO_CRIADO'
   | 'AGENDAMENTO_ALTERADO'
+  | 'EXCLUSAO_AGENDADA'
   | 'PAGAMENTO_CONFIRMADO'
   | 'COMPARTILHAMENTO_PET'
   | 'NOTIFICACAO'
@@ -51,6 +52,7 @@ export interface DadosEmail {
     novaDataHora?: string;
     motivo?: string;
   };
+  EXCLUSAO_AGENDADA: { empresa: string; data: string; link: string };
   PAGAMENTO_CONFIRMADO: {
     nome: string;
     pet: string;
@@ -63,6 +65,8 @@ export interface DadosEmail {
     secoes: string;
     link: string;
     validade: string | null;
+    /** Recado do tutor para quem cuida, quando há. */
+    recado?: string;
   };
   NOTIFICACAO: { titulo: string; mensagem: string };
   SOLICITACAO_RESPONDIDA: {
@@ -73,6 +77,8 @@ export interface DadosEmail {
     dataHora: string;
     aceita: boolean;
     motivo?: string;
+    /** A empresa aceitou em outro horário; o tutor confirma no app. */
+    novaDataHora?: string;
   };
   SOLICITACAO_CANCELADA: {
     empresa: string;
@@ -288,7 +294,7 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
         : `${d.empresa} cancelou ${d.servico} para ${d.pet}, que estava marcado para ${d.dataHora}.`;
       const motivo = d.motivo ? `Motivo: ${d.motivo}` : null;
       const rodape = remarcado
-        ? 'Se o novo horário não servir, fale com a empresa ou cancele pelo app do Jaguara.'
+        ? 'Abra o app do Jaguara para aceitar o novo horário ou, se não puder, cancelar.'
         : 'Você pode pedir um novo horário pelo app do Jaguara.';
       return {
         para: pedido.para,
@@ -307,6 +313,23 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
           ],
           null,
           rodape,
+        ),
+      };
+    }
+    case 'EXCLUSAO_AGENDADA': {
+      const d = pedido.dados as DadosEmail['EXCLUSAO_AGENDADA'];
+      const frase = `A conta de ${d.empresa} no Jaguara Enterprise será excluída em ${d.data}.`;
+      const ate =
+        'Até lá tudo continua funcionando. Se mudou de ideia, entre no Jaguara e toque em Desistir da exclusão, em Configurações > Privacidade.';
+      return {
+        para: pedido.para,
+        assunto: `Exclusão da conta marcada para ${d.data}`,
+        texto: [frase, ate, d.link].join(SEPARADOR),
+        html: layout(
+          'Exclusão da conta marcada',
+          [escaparHtml(frase), escaparHtml(ate)],
+          { texto: 'Desistir da exclusão', link: d.link },
+          'Se não foi você quem pediu, troque a senha agora e desista da exclusão.',
         ),
       };
     }
@@ -342,6 +365,7 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
         assunto: `${d.tutor} compartilhou o perfil de ${d.pet} com você`,
         texto: [
           `${d.tutor} compartilhou com você estas informações de ${d.pet} no Jaguara: ${d.secoes}.`,
+          ...(d.recado ? [`Recado de ${d.tutor}: ${d.recado}`] : []),
           'Veja pelo link abaixo, sem precisar de conta:',
           d.link,
           prazo,
@@ -350,6 +374,9 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
           `Perfil de ${escaparHtml(d.pet)}`,
           [
             `${escaparHtml(d.tutor)} compartilhou com você estas informações de ${escaparHtml(d.pet)} no Jaguara: ${escaparHtml(d.secoes)}.`,
+            ...(d.recado
+              ? [`Recado de ${escaparHtml(d.tutor)}: ${escaparHtml(d.recado)}`]
+              : []),
           ],
           { texto: 'Ver o perfil', link: d.link },
           `${prazo} Se você não esperava este e-mail, ignore.`,
@@ -375,23 +402,36 @@ export function montarEmail(pedido: PedidoEmail): MensagemEmail {
     case 'SOLICITACAO_RESPONDIDA': {
       const d = pedido.dados as DadosEmail['SOLICITACAO_RESPONDIDA'];
       const pedidoTexto = `${d.servico} para ${d.pet} em ${d.dataHora}`;
-      const frase = d.aceita
-        ? `${d.empresa} aceitou o pedido de ${pedidoTexto}. O horário está confirmado.`
-        : `${d.empresa} não pôde aceitar o pedido de ${pedidoTexto}.`;
+      const frase =
+        d.aceita && d.novaDataHora
+          ? `${d.empresa} não tinha ${pedidoTexto} e propôs ${d.novaDataHora}.`
+          : d.aceita
+            ? `${d.empresa} aceitou o pedido de ${pedidoTexto}. O horário está confirmado.`
+            : `${d.empresa} não pôde aceitar o pedido de ${pedidoTexto}.`;
       const motivo = !d.aceita && d.motivo ? `Motivo: ${d.motivo}` : null;
-      const rodape = d.aceita
-        ? 'Acompanhe e cancele pelo app do Jaguara.'
-        : 'Você pode escolher outro horário ou outra empresa pelo app.';
+      const rodape =
+        d.aceita && d.novaDataHora
+          ? 'Abra o app do Jaguara para aceitar o novo horário ou recusar.'
+          : d.aceita
+            ? 'Acompanhe e cancele pelo app do Jaguara.'
+            : 'Você pode escolher outro horário ou outra empresa pelo app.';
       return {
         para: pedido.para,
-        assunto: d.aceita
-          ? `Pedido aceito: ${d.servico} para ${d.pet}`
-          : `Pedido não aceito: ${d.servico} para ${d.pet}`,
+        assunto:
+          d.aceita && d.novaDataHora
+            ? `Novo horário proposto: ${d.servico} para ${d.pet}`
+            : d.aceita
+              ? `Pedido aceito: ${d.servico} para ${d.pet}`
+              : `Pedido não aceito: ${d.servico} para ${d.pet}`,
         texto: [`Olá, ${d.nome}!`, frase, motivo, rodape]
           .filter(Boolean)
           .join(SEPARADOR),
         html: layout(
-          d.aceita ? 'Pedido aceito' : 'Pedido não aceito',
+          d.aceita && d.novaDataHora
+            ? 'Novo horário proposto'
+            : d.aceita
+              ? 'Pedido aceito'
+              : 'Pedido não aceito',
           [
             `Olá, ${escaparHtml(d.nome)}!`,
             escaparHtml(frase),

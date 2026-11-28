@@ -8,7 +8,18 @@ export type Escopo =
   | 'ALERGIAS'
   | 'DOCUMENTOS'
   | 'LINHA_DO_TEMPO'
+  | 'PESO'
+  | 'ALIMENTACAO'
+  | 'ROTINAS'
+  | 'SINTOMAS'
+  | 'CIO'
   | 'EDICAO_CLINICA';
+
+/**
+ * Sintomas e cio só vão para empresas (no perfil do pet). Peso, alimentação e rotinas também vão
+ * por e-mail, na ficha para quem cuida (pet sitter, parente).
+ */
+export const SO_PARA_EMPRESAS: Escopo[] = ['SINTOMAS', 'CIO'];
 
 /** Seções que o link público mostra e o escopo que cada uma exige. */
 export const SECOES = {
@@ -16,6 +27,9 @@ export const SECOES = {
   exames: 'EXAMES',
   medicamentos: 'MEDICAMENTOS',
   alergias: 'ALERGIAS',
+  rotinas: 'ROTINAS',
+  alimentacao: 'ALIMENTACAO',
+  peso: 'PESO',
 } as const satisfies Record<string, Escopo>;
 
 export type Secao = keyof typeof SECOES;
@@ -28,6 +42,11 @@ export const ROTULO_ESCOPO: Record<Escopo, string> = {
   ALERGIAS: 'alergias e restrições',
   DOCUMENTOS: 'documentos',
   LINHA_DO_TEMPO: 'linha do tempo',
+  PESO: 'peso',
+  ALIMENTACAO: 'alimentação',
+  ROTINAS: 'rotinas',
+  SINTOMAS: 'sintomas',
+  CIO: 'cio',
   EDICAO_CLINICA: 'registro de informações clínicas',
 };
 
@@ -66,6 +85,15 @@ export function validarCompartilhamento(
     return {
       campo: 'escopos',
       mensagem: 'A edição clínica só pode ser dada a empresas.',
+    };
+  }
+  if (
+    p.destinatarioEmail &&
+    p.escopos.some((e) => SO_PARA_EMPRESAS.includes(e))
+  ) {
+    return {
+      campo: 'escopos',
+      mensagem: 'Sintomas e cio só podem ser dados a empresas.',
     };
   }
   if (p.dataExpiracao && new Date(p.dataExpiracao) <= agora) {

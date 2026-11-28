@@ -3,8 +3,12 @@ import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-aut
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import {
+  ADIAMENTO_MAXIMO,
+  ADIAMENTO_MINIMO,
   ANTECEDENCIA_MAXIMA,
   configuracaoEfetiva,
+  MAXIMO_ANTECEDENCIAS,
+  normalizarAntecedencias,
   TIPOS_EVENTO,
 } from '../dominio/programacao';
 import type { Canal, Configuracao, TipoEvento } from '../dominio/programacao';
@@ -34,50 +38,127 @@ export class ConfiguracoesNotificacaoService {
       const c = configuracaoEfetiva(tipo, porTipo.get(tipo));
       return {
         tipoEvento: c.tipoEvento,
-        canal: c.canal,
-        antecedenciaMinutos: c.antecedenciaMinutos,
+        canais: c.canais,
+        antecedencias: normalizarAntecedencias(c.antecedencias),
         ativa: c.ativa,
       };
     });
   }
 
-  /** CT-31-01: a antecedência vale para os lembretes agendados daqui em diante. */
+  /**
+   * CT-31-01: os canais e as antecedências valem para os lembretes agendados daqui em diante.
+   * Dá para pedir mais de um aviso (ex.: 1 dia antes e na hora) e por mais de um canal.
+   */
   async salvar(
     usuario: UsuarioAutenticado,
     tipoEvento: TipoEvento,
-    dados: { canal: Canal; antecedenciaMinutos: number; ativa: boolean },
+    dados: { canais: Canal[]; antecedencias: number[]; ativa: boolean },
   ): Promise<Configuracao> {
-    if (dados.canal === 'SMS') {
+    const canais = [...new Set(dados.canais)];
+    if (canais.length === 0 || canais.some((c) => c === 'SMS')) {
       throw Erros.dadosInvalidos(
-        'canal',
-        'Por enquanto, escolha push ou e-mail.',
+        'canais',
+        'Escolha no celular, por e-mail ou os dois.',
       );
     }
+    const antecedencias = normalizarAntecedencias(dados.antecedencias);
     if (
-      dados.antecedenciaMinutos < 0 ||
-      dados.antecedenciaMinutos > ANTECEDENCIA_MAXIMA
+      antecedencias.length === 0 ||
+      antecedencias.length > MAXIMO_ANTECEDENCIAS
     ) {
       throw Erros.dadosInvalidos(
-        'antecedenciaMinutos',
-        'A antecedência vai de 0 a 7 dias.',
+        'antecedencias',
+        `Escolha de 1 a ${MAXIMO_ANTECEDENCIAS} horários de aviso.`,
+      );
+    }
+    if (antecedencias.some((m) => m < 0 || m > ANTECEDENCIA_MAXIMA)) {
+      throw Erros.dadosInvalidos(
+        'antecedencias',
+        'Cada aviso vai de na hora até 7 dias antes.',
       );
     }
     const atual = await this.prisma.configuracaoNotificacao.findFirst({
       where: { usuarioId: usuario.sub, tipoEvento },
     });
+    const valores = { canais, antecedencias, ativa: dados.ativa };
     const salva = atual
       ? await this.prisma.configuracaoNotificacao.update({
           where: { id: atual.id },
-          data: dados,
+          data: valores,
         })
       : await this.prisma.configuracaoNotificacao.create({
-          data: { ...dados, tipoEvento, usuarioId: usuario.sub },
+          data: { ...valores, tipoEvento, usuarioId: usuario.sub },
         });
     return {
       tipoEvento: salva.tipoEvento,
-      canal: salva.canal,
-      antecedenciaMinutos: salva.antecedenciaMinutos,
+      canais: salva.canais,
+      antecedencias: salva.antecedencias,
       ativa: salva.ativa,
+    };
+  }
+
+  /**
+   * "Lembrar daqui a 15 min": o aviso recebido volta mais tarde, pelo mesmo canal. Só o dono do
+   * aviso adia, e só um aviso já entregue.
+   */
+  async adiar(
+    usuario: UsuarioAutenticado,
+    notificacaoId: string,
+    minutos: number,
+    agora = new Date(),
+  ): Promise<Notificacao> {
+    if (
+      !Number.isInteger(minutos) ||
+      minutos < ADIAMENTO_MINIMO ||
+      minutos > ADIAMENTO_MAXIMO
+    ) {
+      throw Erros.dadosInvalidos('minutos', 'Adie de 5 minutos a 1 dia.');
+    }
+    const original = await this.prisma.notificacao.findUnique({
+      where: { id: notificacaoId },
+    });
+    if (!original || original.destinatarioId !== usuario.sub) {
+      throw Erros.naoEncontrado('Aviso não encontrado');
+    }
+    if (original.status !== 'ENVIADA') {
+      throw Erros.conflito(
+        'AVISO_NAO_ENTREGUE',
+        'Só dá para adiar um aviso que você já recebeu.',
+      );
+    }
+    const nova = await this.prisma.notificacao.create({
+      data: {
+        destinatarioId: original.destinatarioId,
+        titulo: original.titulo,
+        mensagem: original.mensagem,
+        canal: original.canal,
+        origemTipo: original.origemTipo,
+        origemId: original.origemId,
+        dataProgramada: new Date(agora.getTime() + minutos * 60_000),
+        status: 'AGENDADA',
+        tentativas: 0,
+      },
+    });
+    return this.paraResposta(nova);
+  }
+
+  private paraResposta(n: {
+    id: string;
+    titulo: string;
+    mensagem: string;
+    canal: Canal;
+    dataProgramada: Date;
+    dataEnvio: Date | null;
+    status: Notificacao['status'];
+  }): Notificacao {
+    return {
+      id: n.id,
+      titulo: n.titulo,
+      mensagem: n.mensagem,
+      canal: n.canal,
+      dataProgramada: n.dataProgramada.toISOString(),
+      dataEnvio: n.dataEnvio?.toISOString(),
+      status: n.status,
     };
   }
 
@@ -91,14 +172,6 @@ export class ConfiguracoesNotificacaoService {
       orderBy: { dataProgramada: 'desc' },
       take: 50,
     });
-    return lista.map((n) => ({
-      id: n.id,
-      titulo: n.titulo,
-      mensagem: n.mensagem,
-      canal: n.canal,
-      dataProgramada: n.dataProgramada.toISOString(),
-      dataEnvio: n.dataEnvio?.toISOString(),
-      status: n.status,
-    }));
+    return lista.map((n) => this.paraResposta(n));
   }
 }

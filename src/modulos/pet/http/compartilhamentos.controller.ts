@@ -14,6 +14,7 @@ import {
   IsEmail,
   IsIn,
   IsOptional,
+  IsString,
   IsUUID,
   MaxLength,
 } from 'class-validator';
@@ -56,6 +57,12 @@ export class CompartilhamentoEntradaDto {
   @IsOptional()
   @IsDateString({}, { message: 'Informe a data e a hora da expiração' })
   dataExpiracao?: string;
+
+  /** Recado para quem cuida (só no link por e-mail). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  recado?: string;
 }
 
 @Controller()

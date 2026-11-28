@@ -10,6 +10,7 @@ import { WebhooksModule } from './compartilhado/webhooks/webhooks.module';
 import { AtendimentoWorkerModule } from './modulos/atendimento/atendimento-worker.module';
 import { FinanceiroWorkerModule } from './modulos/financeiro/financeiro-worker.module';
 import { NotificacaoWorkerModule } from './modulos/notificacao/notificacao-worker.module';
+import { PrivacidadeWorkerModule } from './modulos/privacidade/privacidade-worker.module';
 
 /** Módulo do worker: processadores das filas BullMQ (ADR-011). */
 @Module({
@@ -23,6 +24,7 @@ import { NotificacaoWorkerModule } from './modulos/notificacao/notificacao-worke
     NotificacaoWorkerModule,
     AtendimentoWorkerModule,
     FinanceiroWorkerModule,
+    PrivacidadeWorkerModule,
   ],
   providers: [EntregaWebhookProcessor],
 })
