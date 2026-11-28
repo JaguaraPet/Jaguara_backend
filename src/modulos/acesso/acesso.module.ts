@@ -16,6 +16,8 @@ import { ConsultaCnpj, criarConsultaCnpj } from './infra/consulta-cnpj';
 import { CnpjPublicoController } from './http/cnpj-publico.controller';
 import { CnpjPublicoService } from './aplicacao/cnpj-publico.service';
 import { DoisFatoresService } from './aplicacao/dois-fatores.service';
+import { MinhaContaController } from './http/minha-conta.controller';
+import { MinhaContaService } from './aplicacao/minha-conta.service';
 import { DoisFatoresController } from './http/dois-fatores.controller';
 
 import { PerfisService } from './aplicacao/perfis.service';
@@ -31,6 +33,7 @@ import { PerfisController } from './http/perfis.controller';
     LoginSocialController,
     CnpjPublicoController,
     DoisFatoresController,
+    MinhaContaController,
   ],
   providers: [
     AutenticacaoService,
@@ -42,6 +45,7 @@ import { PerfisController } from './http/perfis.controller';
     LoginSocialService,
     CnpjPublicoService,
     DoisFatoresService,
+    MinhaContaService,
     { provide: ConsultaCnpj, useFactory: criarConsultaCnpj },
     // Fábrica: o verificador recebe o fetch no construtor (os testes trocam por um falso).
     {
