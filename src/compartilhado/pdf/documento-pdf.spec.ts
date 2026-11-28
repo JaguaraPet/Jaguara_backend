@@ -1,4 +1,4 @@
-import { gerarPdf, paginar, textoPdf } from './documento-pdf';
+import { gerarPdf, paginar, textoPdf, quebrarTexto } from './documento-pdf';
 
 describe('documento-pdf (RN11)', () => {
   it('deve escapar parênteses e barras e trocar o que não é Latin-1', () => {
@@ -27,5 +27,16 @@ describe('documento-pdf (RN11)', () => {
     expect(texto.slice(inicioXref, inicioXref + 4)).toBe('xref');
     const primeira = /0000000000 65535 f \n(\d{10})/.exec(texto)![1];
     expect(texto.slice(Number(primeira), Number(primeira) + 7)).toBe('1 0 obj');
+  });
+});
+
+describe('quebrarTexto', () => {
+  it('deve quebrar sem cortar palavras e manter os parágrafos', () => {
+    expect(quebrarTexto('um dois três quatro', 9)).toEqual([
+      'um dois',
+      'três',
+      'quatro',
+    ]);
+    expect(quebrarTexto('a\nb')).toEqual(['a', 'b']);
   });
 });

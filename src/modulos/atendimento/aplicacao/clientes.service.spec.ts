@@ -403,4 +403,33 @@ describe('ClientesService', () => {
     expect(await servico.limparPreCadastros()).toBe(1);
     expect(prisma.cliente.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
   });
+
+  it('UC-21 passo 5: deve gerar o termo em PDF com a empresa e o cliente', async () => {
+    prisma.empresaEnterprise.findUniqueOrThrow.mockResolvedValueOnce({
+      nomeFantasia: 'Clínica Onça',
+      razaoSocial: 'Onça Veterinária Ltda',
+      cnpj: '12345678000190',
+      enderecoLogradouro: 'Rua A',
+      enderecoNumero: '10',
+      enderecoCidade: 'São Paulo',
+      enderecoUf: 'SP',
+    });
+    prisma.termoUso.findFirst.mockResolvedValueOnce({
+      id: 't1',
+      titulo: 'Termo de consentimento',
+      versao: '1.0',
+      conteudo: 'Autorizo o uso dos meus dados para o atendimento do meu pet.',
+    });
+    const pdf = await servico.termoParaImpressao(funcionario, 'e1', {
+      nome: 'Lia',
+    });
+    const texto = pdf.toString('latin1');
+    expect(texto.startsWith('%PDF')).toBe(true);
+    expect(texto).toContain('12.345.678/0001-90');
+    expect(texto).toContain('Nome: Lia');
+    prisma.termoUso.findFirst.mockResolvedValueOnce(null);
+    expect(
+      await codigo(servico.termoParaImpressao(funcionario, 'e1', {})),
+    ).toBe('TERMOS_INDISPONIVEIS');
+  });
 });
