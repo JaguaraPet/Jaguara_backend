@@ -2,9 +2,12 @@
 
 export interface ItemLinhaDoTempo {
   data: string;
-  tipo: 'VACINACAO' | 'EXAME' | 'TRATAMENTO' | 'EVENTO' | 'ATENDIMENTO';
+  tipo:
+    'VACINACAO' | 'EXAME' | 'TRATAMENTO' | 'EVENTO' | 'ATENDIMENTO' | 'FOTO';
   titulo: string;
   referenciaId: string;
+  /** Foto do álbum (só no tipo FOTO). */
+  imagemUrl?: string;
 }
 
 /** CT-35-01: ordem cronológica, e no mesmo instante a ordem dos tipos acima. */
@@ -17,6 +20,7 @@ export function ordenarLinhaDoTempo(
     'TRATAMENTO',
     'ATENDIMENTO',
     'EVENTO',
+    'FOTO',
   ];
   return [...itens].sort(
     (a, b) =>

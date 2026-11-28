@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
+import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { ordenarLinhaDoTempo } from '../dominio/linha-do-tempo';
 import type { ItemLinhaDoTempo } from '../dominio/linha-do-tempo';
@@ -14,6 +15,7 @@ export class LinhaDoTempoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly politica: PoliticaSaude,
+    private readonly armazenamento?: Armazenamento,
   ) {}
 
   async consultar(
@@ -22,7 +24,9 @@ export class LinhaDoTempoService {
   ): Promise<ItemLinhaDoTempo[]> {
     await this.politica.garantir(usuario, petId, 'LINHA_DO_TEMPO', 'ler');
     const clinico = { petId, valido: true };
-    const [vacinas, exames, tratamentos, eventos, atendimentos] =
+    // As fotos do álbum são da família: a empresa não vê.
+    const daFamilia = usuario.tipo === 'TUTOR';
+    const [vacinas, exames, tratamentos, eventos, atendimentos, fotos] =
       await Promise.all([
         this.prisma.vacinacao.findMany({
           where: { registroClinico: clinico },
@@ -58,9 +62,28 @@ export class LinhaDoTempoService {
             },
           },
         }),
+        daFamilia
+          ? this.prisma.fotoPet.findMany({
+              where: { petId },
+              select: { id: true, chave: true, legenda: true, tiradaEm: true },
+              orderBy: { tiradaEm: 'desc' },
+              take: 100,
+            })
+          : Promise.resolve([]),
       ]);
 
     return ordenarLinhaDoTempo([
+      ...fotos.map((f) => ({
+        data: f.tiradaEm.toISOString(),
+        tipo: 'FOTO' as const,
+        titulo: f.legenda ?? 'Foto',
+        referenciaId: f.id,
+        imagemUrl: this.armazenamento?.urlLeitura(
+          f.chave,
+          new Date(),
+          6 * 3600,
+        ),
+      })),
       ...vacinas.map((v) => ({
         data: v.dataAplicacao.toISOString(),
         tipo: 'VACINACAO' as const,

@@ -10,6 +10,7 @@ import {
   Tokens,
 } from '../../acesso/aplicacao/autenticacao.service';
 import { criarClinicaDemonstracao } from './clinica-demonstracao';
+import { FotosDemonstracao } from './fotos-demonstracao';
 
 export interface DemonstracaoCriada {
   sessao: Tokens;
@@ -34,6 +35,7 @@ export class DemonstracaoService {
     private readonly prisma: PrismaService,
     private readonly autenticacao: AutenticacaoService,
     private readonly config: ConfigService<Ambiente, true>,
+    private readonly fotos: FotosDemonstracao,
   ) {
     this.cifragem = new Cifragem(
       this.config.get('CHAVE_CRIPTOGRAFIA', { infer: true }),
@@ -54,6 +56,8 @@ export class DemonstracaoService {
     const expiraEm = new Date(agora.getTime() + horas * 3_600_000);
     const sufixo = randomBytes(6).toString('hex');
     const codigoTutor = randomBytes(24).toString('base64url');
+    // Fora da transação: o envio das fotos pode levar alguns segundos só na primeira vez.
+    const comFotos = await this.fotos.garantir();
 
     const clinica = await this.prisma.$transaction(
       async (tx) => {
@@ -63,6 +67,7 @@ export class DemonstracaoService {
           cifragem: this.cifragem,
           senhaHash: null,
           ipOrigem: ip,
+          comFotos,
         });
         await tx.demonstracao.create({
           data: {

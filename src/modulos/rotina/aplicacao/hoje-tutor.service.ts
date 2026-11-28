@@ -9,6 +9,8 @@ import {
 } from '../../notificacao/dominio/lembretes';
 import { PoliticaAcessoPet } from '../../pet/aplicacao/politica-acesso-pet';
 import { ocorreEm } from '../dominio/rotina';
+import { celebracoesDoDia } from '../dominio/celebracoes';
+import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 
 export interface ItemDoDia {
   tipo: 'REMEDIO' | 'ROTINA';
@@ -43,6 +45,7 @@ export class HojeTutorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly politicaPet: PoliticaAcessoPet,
+    private readonly armazenamento?: Armazenamento,
   ) {}
 
   async hoje(usuario: UsuarioAutenticado, agora = new Date()) {
@@ -58,6 +61,8 @@ export class HojeTutorService {
         id: true,
         nome: true,
         fotoUrl: true,
+        dataNascimento: true,
+        criadoEm: true,
         raca: { select: { especie: { select: { nome: true } } } },
       },
       orderBy: { nome: 'asc' },
@@ -229,7 +234,10 @@ export class HojeTutorService {
         id: p.id,
         nome: p.nome,
         especie: p.raca.especie.nome,
-        fotoUrl: p.fotoUrl,
+        fotoUrl:
+          p.fotoUrl && this.armazenamento
+            ? this.armazenamento.urlLeitura(p.fotoUrl, agora, 6 * 3600)
+            : null,
         itens: (itensPorPet.get(p.id) ?? []).sort((a, b) =>
           (a.horario ?? '99').localeCompare(b.horario ?? '99'),
         ),
@@ -245,6 +253,15 @@ export class HojeTutorService {
       })),
       vacinas: vacinas.sort((a, b) =>
         a.proximaDose.localeCompare(b.proximaDose),
+      ),
+      celebracoes: celebracoesDoDia(
+        pets.map((p) => ({
+          id: p.id,
+          nome: p.nome,
+          nascimento: p.dataNascimento?.toISOString().slice(0, 10) ?? null,
+          cadastroEm: hojeBrasilia(p.criadoEm),
+        })),
+        data,
       ),
     };
   }
