@@ -1,4 +1,10 @@
-import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class LoginDto {
   @IsEmail({}, { message: 'Informe um e-mail válido' })
@@ -9,6 +15,12 @@ export class LoginDto {
   @IsNotEmpty({ message: 'Informe a senha' })
   @MaxLength(128)
   senha: string;
+
+  /** Código do aplicativo autenticador ou de recuperação, para quem ligou a segunda etapa. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  codigo?: string;
 }
 
 export class RenovacaoDto {

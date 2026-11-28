@@ -1149,6 +1149,12 @@ model Usuario {
   bloqueadoAte            DateTime?                 @map("bloqueado_ate") @db.Timestamptz(6)
   dataCadastro            DateTime                  @map("data_cadastro") @db.Timestamptz(6)
   perfilId                String                    @map("perfil_id") @db.Uuid
+  /// Verificação em duas etapas (aplicativo autenticador): segredo cifrado, o da configuração
+  /// em andamento e os códigos de recuperação de uso único (hash)
+  totpSegredoCifrado      Bytes?                    @map("totp_segredo_cifrado")
+  totpPendenteCifrado     Bytes?                    @map("totp_pendente_cifrado")
+  totpAtivadoEm           DateTime?                 @map("totp_ativado_em") @db.Timestamptz(6)
+  codigosRecuperacao      String[]                  @default([]) @map("codigos_recuperacao")
   criadoEm                DateTime                  @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm            DateTime                  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   administrador           Administrador?
