@@ -65,8 +65,26 @@ export interface GatewayPagamento {
     cartao?: { token: string; bandeira: string; parcelas: number };
     /** Obrigatório no boleto. */
     pagador?: PagadorBoleto;
+    /** Conta da empresa conectada: a cobrança sai em nome dela, com a taxa da plataforma. */
+    vendedor?: Vendedor;
   }): Promise<SituacaoCobranca>;
-  consultar(codigoTransacao: string): Promise<SituacaoCobranca | null>;
+  consultar(
+    codigoTransacao: string,
+    tokenVendedor?: string,
+  ): Promise<SituacaoCobranca | null>;
+}
+
+/** Empresa que recebe direto pelo marketplace do gateway. */
+export interface Vendedor {
+  /** Token de acesso da conta da empresa (OAuth). */
+  token: string;
+  /** Taxa da plataforma em reais. */
+  taxa: number;
+}
+
+/** Taxa da plataforma sobre o valor, em reais com duas casas. */
+export function taxaDaPlataforma(valor: number, percentual: number): number {
+  return Math.round(valor * percentual) / 100;
 }
 
 export const GATEWAY_PAGAMENTO = Symbol('GATEWAY_PAGAMENTO');

@@ -120,7 +120,9 @@ export class PagamentosController {
       throw Erros.naoAutenticado('Assinatura do webhook inválida.');
     }
     const tipo = consulta.type ?? corpo?.type;
-    if (tipo === 'payment' && dataId) await this.pagamentos.sincronizar(dataId);
+    // Orders (tipo order) e o aviso antigo de Payments (tipo payment) sincronizam do mesmo jeito.
+    if ((tipo === 'order' || tipo === 'payment') && dataId)
+      await this.pagamentos.sincronizar(dataId);
     if (
       (tipo === 'subscription_preapproval' || tipo === 'preapproval') &&
       dataId

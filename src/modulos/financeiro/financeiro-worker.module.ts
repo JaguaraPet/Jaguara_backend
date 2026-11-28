@@ -7,6 +7,7 @@ import { PoliticaAcessoPet } from '../pet/aplicacao/politica-acesso-pet';
 import { AssinaturasService } from './aplicacao/assinaturas.service';
 import { PagamentosService } from './aplicacao/pagamentos.service';
 import { PlanosEmpresaService } from './aplicacao/planos-empresa.service';
+import { RecebimentosService } from './aplicacao/recebimentos.service';
 import { provedorGatewayAssinaturas } from './infra/gateway-assinaturas';
 import { provedorGateway } from './infra/gateway.provider';
 import {
@@ -29,6 +30,7 @@ import {
     PoliticaAcessoPet,
     PagamentosService,
     AssinaturasService,
+    RecebimentosService,
     PlanosEmpresaService,
     provedorGatewayAssinaturas,
     provedorGateway,
