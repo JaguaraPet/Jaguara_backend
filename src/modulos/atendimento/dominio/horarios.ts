@@ -33,6 +33,26 @@ export function horaValida(hhmm: string): boolean {
   return match !== null;
 }
 
+/** Fuso das empresas (ARQ-01): Brasília, sem horário de verão desde 2019. */
+const DESLOCAMENTO_BRASILIA_MS = -3 * 60 * 60_000;
+
+/**
+ * O instante cai no horário de atuação: mesmo dia da semana e início dentro de [inicio, fim),
+ * contando no horário de Brasília (UC-24 FA9).
+ */
+export function caiNoHorario(
+  instante: Date,
+  horario: { diaSemana: DiaSemana; inicio: number; fim: number },
+): boolean {
+  const local = new Date(instante.getTime() + DESLOCAMENTO_BRASILIA_MS);
+  const minuto = local.getUTCHours() * 60 + local.getUTCMinutes();
+  return (
+    DIAS[local.getUTCDay()] === horario.diaSemana &&
+    minuto >= horario.inicio &&
+    minuto < horario.fim
+  );
+}
+
 /** Dois intervalos [inicio, fim) se cruzam. */
 export function sobrepoe(
   a: { inicio: number; fim: number },

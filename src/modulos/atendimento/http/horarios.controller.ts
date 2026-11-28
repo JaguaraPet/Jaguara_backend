@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
@@ -44,6 +45,20 @@ export class HorarioEntradaDto {
   recursoId?: string;
 }
 
+export class HorarioAlteracaoDto {
+  @IsIn(
+    ['SEGUNDA', 'TERCA', 'QUARTA', 'QUINTA', 'SEXTA', 'SABADO', 'DOMINGO'],
+    { message: 'Escolha o dia da semana' },
+  )
+  diaSemana: DiaSemana;
+
+  @Matches(HORA, { message: 'Informe a hora no formato HH:MM' })
+  horaInicio: string;
+
+  @Matches(HORA, { message: 'Informe a hora no formato HH:MM' })
+  horaFim: string;
+}
+
 /** Horários de atuação (UC-24). */
 @SomenteEnterprise()
 @Controller()
@@ -67,6 +82,27 @@ export class HorariosController {
     @Body() dto: HorarioEntradaDto,
   ): Promise<Horario> {
     return this.horarios.criar(usuario, empresaId, dto);
+  }
+
+  /** UC-24 FA8: muda o dia e as horas; o dono continua o mesmo. */
+  @Permissoes('recurso:editar')
+  @Patch('horarios-atuacao/:horarioId')
+  alterar(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('horarioId', ParseUUIDPipe) horarioId: string,
+    @Body() dto: HorarioAlteracaoDto,
+  ): Promise<Horario> {
+    return this.horarios.alterar(usuario, horarioId, dto);
+  }
+
+  /** UC-24 FA9: agendamentos futuros que caem no horário, para avisar antes de mudar. */
+  @Permissoes('agenda:ler')
+  @Get('horarios-atuacao/:horarioId/agendamentos')
+  agendamentos(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('horarioId', ParseUUIDPipe) horarioId: string,
+  ): Promise<{ agendamentosFuturos: number }> {
+    return this.horarios.agendamentosNoHorario(usuario, horarioId);
   }
 
   @Permissoes('recurso:editar')

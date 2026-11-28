@@ -110,4 +110,22 @@ describe('UC-24 · Horários de atuação (API)', () => {
     const depois = await autorizado(http().get(horarios())).expect(200);
     expect(depois.body).toHaveLength(1);
   });
+
+  it('CT-24-04: deve alterar o horário e contar os agendamentos futuros que caem nele', async () => {
+    const lista = await autorizado(http().get(horarios())).expect(200);
+    const segunda = (lista.body as { id: string }[])[0];
+    const alterado = await autorizado(
+      http().patch(`/v1/horarios-atuacao/${segunda.id}`),
+    )
+      .send({ diaSemana: 'SEGUNDA', horaInicio: '07:00', horaFim: '12:00' })
+      .expect(200);
+    expect(alterado.body).toMatchObject({
+      horaInicio: '07:00',
+      funcionarioId: profissionalId,
+    });
+    const impacto = await autorizado(
+      http().get(`/v1/horarios-atuacao/${segunda.id}/agendamentos`),
+    ).expect(200);
+    expect(impacto.body).toEqual({ agendamentosFuturos: 0 });
+  });
 });

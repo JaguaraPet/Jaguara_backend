@@ -4,6 +4,7 @@ import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-aut
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import {
+  caiNoHorario,
   DiaSemana,
   hora,
   horaValida,
@@ -58,16 +59,7 @@ export class HorariosService {
         'Informe o profissional ou o recurso, só um dos dois (RC-20).',
       );
     }
-    if (
-      !horaValida(dados.horaInicio) ||
-      !horaValida(dados.horaFim) ||
-      minutos(dados.horaInicio) >= minutos(dados.horaFim)
-    ) {
-      throw Erros.dadosInvalidos(
-        'horaFim',
-        'O horário final precisa ser depois do inicial.',
-      );
-    }
+    this.validarHoras(dados.horaInicio, dados.horaFim);
     if (dados.funcionarioId) {
       const funcionario = await this.prisma.funcionarioEnterprise.findUnique({
         where: { id: dados.funcionarioId },
@@ -93,12 +85,125 @@ export class HorariosService {
         );
       }
     }
+    await this.garantirSemSobreposicao(dados);
+    const criado = await this.prisma.horarioAtuacao.create({
+      data: {
+        diaSemana: dados.diaSemana,
+        horaInicio: paraTime(dados.horaInicio),
+        horaFim: paraTime(dados.horaFim),
+        funcionarioId: dados.funcionarioId,
+        recursoId: dados.recursoId,
+      },
+    });
+    return this.resposta(criado);
+  }
+
+  /**
+   * UC-24 FA8: muda o dia e as horas de um horário; o dono não muda. Recusa sobreposição com
+   * outro horário do mesmo dono (RN29).
+   */
+  async alterar(
+    usuario: UsuarioAutenticado,
+    horarioId: string,
+    dados: { diaSemana: DiaSemana; horaInicio: string; horaFim: string },
+  ): Promise<Horario> {
+    const atual = await this.buscar(usuario, horarioId);
+    this.validarHoras(dados.horaInicio, dados.horaFim);
+    await this.garantirSemSobreposicao(
+      {
+        diaSemana: dados.diaSemana,
+        horaInicio: dados.horaInicio,
+        horaFim: dados.horaFim,
+        funcionarioId: atual.funcionarioId ?? undefined,
+        recursoId: atual.recursoId ?? undefined,
+      },
+      horarioId,
+    );
+    const alterado = await this.prisma.horarioAtuacao.update({
+      where: { id: horarioId },
+      data: {
+        diaSemana: dados.diaSemana,
+        horaInicio: paraTime(dados.horaInicio),
+        horaFim: paraTime(dados.horaFim),
+      },
+    });
+    return this.resposta(alterado);
+  }
+
+  /**
+   * UC-24 FA9: quantos agendamentos futuros do dono caem neste horário, para avisar antes de
+   * remover ou mudar. Os agendamentos continuam valendo; só a disponibilidade nova muda.
+   */
+  async agendamentosNoHorario(
+    usuario: UsuarioAutenticado,
+    horarioId: string,
+    agora = new Date(),
+  ): Promise<{ agendamentosFuturos: number }> {
+    const h = await this.buscar(usuario, horarioId);
+    const futuros = await this.prisma.agendamento.findMany({
+      where: {
+        status: 'AGENDADO',
+        dataHoraInicio: { gt: agora },
+        ...(h.funcionarioId
+          ? { profissionalId: h.funcionarioId }
+          : { recursoId: h.recursoId }),
+      },
+      select: { dataHoraInicio: true },
+    });
+    const janela = {
+      diaSemana: h.diaSemana,
+      inicio: minutos(deTime(h.horaInicio)),
+      fim: minutos(deTime(h.horaFim)),
+    };
+    return {
+      agendamentosFuturos: futuros.filter((a) =>
+        caiNoHorario(a.dataHoraInicio, janela),
+      ).length,
+    };
+  }
+
+  async remover(usuario: UsuarioAutenticado, horarioId: string): Promise<void> {
+    await this.buscar(usuario, horarioId);
+    await this.prisma.horarioAtuacao.delete({ where: { id: horarioId } });
+  }
+
+  private async buscar(usuario: UsuarioAutenticado, horarioId: string) {
+    const horario = await this.prisma.horarioAtuacao.findUnique({
+      where: { id: horarioId },
+      include: { funcionario: true, recurso: true },
+    });
+    if (!horario) throw Erros.naoEncontrado('Horário não encontrado');
+    garantirMesmaEmpresa(
+      usuario,
+      horario.funcionario?.empresaId ?? horario.recurso!.empresaId,
+    );
+    return horario;
+  }
+
+  private validarHoras(horaInicio: string, horaFim: string) {
+    if (
+      !horaValida(horaInicio) ||
+      !horaValida(horaFim) ||
+      minutos(horaInicio) >= minutos(horaFim)
+    ) {
+      throw Erros.dadosInvalidos(
+        'horaFim',
+        'O horário final precisa ser depois do inicial.',
+      );
+    }
+  }
+
+  private async garantirSemSobreposicao(
+    dados: HorarioEntrada,
+    ignorar?: string,
+  ) {
     const existentes = await this.prisma.horarioAtuacao.findMany({
       where: {
         diaSemana: dados.diaSemana,
         ...(dados.funcionarioId
           ? { funcionarioId: dados.funcionarioId }
           : { recursoId: dados.recursoId }),
+        ...(ignorar ? { id: { not: ignorar } } : {}),
       },
     });
     const novo = {
@@ -117,29 +222,6 @@ export class HorariosService {
         'Já existe um horário de atuação neste intervalo.',
       );
     }
-    const criado = await this.prisma.horarioAtuacao.create({
-      data: {
-        diaSemana: dados.diaSemana,
-        horaInicio: paraTime(dados.horaInicio),
-        horaFim: paraTime(dados.horaFim),
-        funcionarioId: dados.funcionarioId,
-        recursoId: dados.recursoId,
-      },
-    });
-    return this.resposta(criado);
-  }
-
-  async remover(usuario: UsuarioAutenticado, horarioId: string): Promise<void> {
-    const horario = await this.prisma.horarioAtuacao.findUnique({
-      where: { id: horarioId },
-      include: { funcionario: true, recurso: true },
-    });
-    if (!horario) throw Erros.naoEncontrado('Horário não encontrado');
-    garantirMesmaEmpresa(
-      usuario,
-      horario.funcionario?.empresaId ?? horario.recurso!.empresaId,
-    );
-    await this.prisma.horarioAtuacao.delete({ where: { id: horarioId } });
   }
 
   private resposta(h: {
