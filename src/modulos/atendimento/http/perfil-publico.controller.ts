@@ -13,6 +13,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -79,6 +80,19 @@ export class PerfilPublicoDto {
   @IsString()
   @MaxLength(1500)
   politicaCancelamento?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  fazEntrega?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  pagamentoAntecipado?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  regrasEntrega?: string | null;
 }
 
 export class LogoDto {

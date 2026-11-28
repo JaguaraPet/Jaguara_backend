@@ -16,7 +16,6 @@ import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-aut
 import {
   AcompanhamentoSolicitacoesService,
   DetalheSolicitacao,
-  MudancaStatus,
 } from '../aplicacao/acompanhamento-solicitacoes.service';
 
 /** O tutor acompanha e cancela as próprias solicitações (UC-42, RN38). */
@@ -42,16 +41,6 @@ export class AcompanhamentoController {
     @Param('solicitacaoId', ParseUUIDPipe) solicitacaoId: string,
   ): Promise<DetalheSolicitacao> {
     return this.acompanhamento.detalhar(usuario, solicitacaoId);
-  }
-
-  @Autenticado()
-  @Get('solicitacoes/:solicitacaoId/historico')
-  async historico(
-    @UsuarioAtual() usuario: UsuarioAutenticado,
-    @Param('solicitacaoId', ParseUUIDPipe) solicitacaoId: string,
-  ): Promise<MudancaStatus[]> {
-    return (await this.acompanhamento.detalhar(usuario, solicitacaoId))
-      .historico;
   }
 
   @Permissoes('solicitacao:criar')

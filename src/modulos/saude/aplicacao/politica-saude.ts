@@ -3,7 +3,7 @@ import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-aut
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { PoliticaAcessoPet } from '../../pet/aplicacao/politica-acesso-pet';
-import { podeAcessarSaude } from '../dominio/acesso-saude';
+import { podeAcessarSaude, podeOCuidador } from '../dominio/acesso-saude';
 import type { EscopoSaude, ModoAcesso } from '../dominio/acesso-saude';
 
 /**
@@ -26,6 +26,14 @@ export class PoliticaSaude {
   ): Promise<void> {
     const nivel = await this.politicaPet.nivel(usuario, petId);
     if (nivel === 'NENHUM') throw Erros.naoEncontrado('Pet não encontrado');
+    if (nivel === 'CUIDADOR') {
+      const cuidado = await this.politicaPet.cuidado(usuario, petId);
+      if (!podeOCuidador(escopo, modo, cuidado?.escopos ?? []))
+        throw Erros.semPermissao(
+          'O tutor não liberou esta parte para o pet sitter.',
+        );
+      return;
+    }
 
     let escopos: string[] = [];
     let clienteSemConta = false;

@@ -6,6 +6,11 @@ import {
   ehEmailDemonstracao,
   emailDemonstracao,
 } from './identificadores';
+import {
+  PERFIS_DEMONSTRACAO,
+  PETS_DA_TUTORA,
+  semEstadiasDaTutora,
+} from './tipos-demonstracao';
 
 describe('Demonstração · horários em Brasília', () => {
   // 21/11/2026, 23h30 em Brasília = 22/11/2026, 02h30 UTC
@@ -41,5 +46,30 @@ describe('Demonstração · identificadores', () => {
     expect(email).toBe('clinica.abc@demonstracao.invalid');
     expect(ehEmailDemonstracao(email.toUpperCase())).toBe(true);
     expect(ehEmailDemonstracao('ana@exemplo.com')).toBe(false);
+  });
+});
+
+describe('Demonstração do tutor · pets da tutora só no hotel', () => {
+  it('deve passar as estadias e o pacote dela para o Fred e trocar a conversa', () => {
+    const creche = PERFIS_DEMONSTRACAO.CRECHE;
+    const semEla = semEstadiasDaTutora(creche);
+    expect(creche.estadias.some((e) => e.pet === 'Bento')).toBe(true);
+    expect(semEla.estadias.some((e) => PETS_DA_TUTORA.includes(e.pet))).toBe(
+      false,
+    );
+    expect(semEla.estadias).toHaveLength(creche.estadias.length);
+    expect(semEla.pacote?.pet).toBe('Fred');
+    expect(semEla.conversa).toEqual(creche.conversaSemEstadia);
+  });
+
+  it('deve manter o que não é dela e a conversa de quem não tem outra', () => {
+    const petShop = PERFIS_DEMONSTRACAO.PET_SHOP;
+    const semEla = semEstadiasDaTutora(petShop);
+    expect(semEla.conversa).toEqual(petShop.conversa);
+    expect(semEla.pacote).toEqual(petShop.pacote);
+    const hotel = semEstadiasDaTutora(PERFIS_DEMONSTRACAO.HOTEL_PET);
+    expect(hotel.estadias.filter((e) => e.pet === 'Thor')).toEqual(
+      PERFIS_DEMONSTRACAO.HOTEL_PET.estadias.filter((e) => e.pet === 'Thor'),
+    );
   });
 });

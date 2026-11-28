@@ -67,7 +67,9 @@ describe('ClientesService', () => {
         findUniqueOrThrow: jest
           .fn()
           .mockResolvedValue({ nomeFantasia: 'Clínica' }),
+        findUnique: jest.fn().mockResolvedValue({ nomeFantasia: 'Clínica' }),
       },
+      notificacao: { create: jest.fn() },
       raca: {
         findUnique: jest
           .fn()
@@ -217,7 +219,7 @@ describe('ClientesService', () => {
     ).toBe('RN25_CLIENTE_EXISTENTE');
   });
 
-  it('deve cadastrar o pet só com consentimento vigente e sem conta (RN41, ADR-010)', async () => {
+  it('deve cadastrar o pet só com consentimento vigente, ou na conta do tutor que usa o app (RN41, ADR-010)', async () => {
     prisma.cliente.findFirst.mockResolvedValue(clienteBanco());
     const pet = await servico.cadastrarPet(funcionario, 'e1', 'c1', {
       nome: 'Rex',
@@ -241,17 +243,31 @@ describe('ClientesService', () => {
       ),
     ).toBe('RN41_SEM_CONSENTIMENTO');
 
-    prisma.cliente.findFirst.mockResolvedValue(clienteBanco({ tutorId: 't1' }));
-    expect(
-      await codigo(
-        servico.cadastrarPet(funcionario, 'e1', 'c1', {
-          nome: 'Rex',
-          racaId: 'r1',
-          sexo: 'MACHO',
-          castrado: false,
-        }),
-      ),
-    ).toBe('CLIENTE_COM_CONTA');
+    // Com conta no app: o pet entra na conta do tutor (responsável principal) e ele é avisado.
+    prisma.cliente.findFirst.mockResolvedValue(
+      clienteBanco({ tutorId: 't1', consentimento: [] }),
+    );
+    await servico.cadastrarPet(funcionario, 'e1', 'c1', {
+      nome: 'Rex',
+      racaId: 'r1',
+      sexo: 'MACHO',
+      castrado: false,
+    });
+    const criacao = (prisma.pet.create.mock.calls as unknown[][]).at(
+      -1,
+    )?.[0] as {
+      data: { responsavelPet?: { create: { tutorId: string; tipo: string } } };
+    };
+    expect(criacao.data.responsavelPet?.create).toMatchObject({
+      tutorId: 't1',
+      tipo: 'PRINCIPAL',
+    });
+    const aviso = (
+      prisma.notificacao.create.mock.calls as unknown[][]
+    )[0]?.[0] as {
+      data: { destinatarioId: string; origemId: string };
+    };
+    expect(aviso.data).toMatchObject({ destinatarioId: 't1', origemId: 'p1' });
 
     prisma.cliente.findFirst.mockResolvedValue(null);
     expect(

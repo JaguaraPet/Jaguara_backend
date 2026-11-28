@@ -2,6 +2,8 @@ import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Job, Queue } from 'bullmq';
 import { PagamentosService } from '../aplicacao/pagamentos.service';
+import { AssinaturasService } from '../aplicacao/assinaturas.service';
+import { PlanosClienteService } from '../aplicacao/planos-cliente.service';
 import { PlanosEmpresaService } from '../aplicacao/planos-empresa.service';
 
 export const FILA_ROTINAS_FINANCEIRO = 'rotinas-financeiro';
@@ -21,6 +23,8 @@ export class ReconciliacaoPagamentosProcessor
     @InjectQueue(FILA_ROTINAS_FINANCEIRO) private readonly fila: Queue,
     private readonly pagamentos: PagamentosService,
     private readonly planos: PlanosEmpresaService,
+    private readonly assinaturas: AssinaturasService,
+    private readonly planosCliente: PlanosClienteService,
   ) {
     super();
   }
@@ -40,8 +44,13 @@ export class ReconciliacaoPagamentosProcessor
 
   async process(job: Job): Promise<number> {
     if (job.name === 'reconciliacao-assinaturas-empresa') {
-      const alteradas = await this.planos.reconciliar();
-      this.logger.log(`Assinaturas dos planos conferidas: ${alteradas}`);
+      const alteradas =
+        (await this.planos.reconciliar()) +
+        (await this.assinaturas.reconciliar()) +
+        (await this.planosCliente.reconciliar());
+      this.logger.log(
+        `Assinaturas conferidas (Enterprise, PANTERA e planos das empresas): ${alteradas}`,
+      );
       return alteradas;
     }
     const alterados = await this.pagamentos.reconciliar();

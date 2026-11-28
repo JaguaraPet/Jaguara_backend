@@ -7,6 +7,9 @@ import { ExamesService } from './aplicacao/exames.service';
 import { LinhaDoTempoService } from './aplicacao/linha-do-tempo.service';
 import { PetsVinculadosService } from './aplicacao/pets-vinculados.service';
 import { PoliticaSaude } from './aplicacao/politica-saude';
+import { CioService } from './aplicacao/cio.service';
+import { ResumoConsultaService } from './aplicacao/resumo-consulta.service';
+import { SintomasService } from './aplicacao/sintomas.service';
 import { TratamentosService } from './aplicacao/tratamentos.service';
 import { VacinacoesService } from './aplicacao/vacinacoes.service';
 import { AlergiasController } from './http/alergias.controller';
@@ -14,6 +17,9 @@ import { DocumentosController } from './http/documentos.controller';
 import { ExamesController } from './http/exames.controller';
 import { LinhaDoTempoController } from './http/linha-do-tempo.controller';
 import { PetsVinculadosController } from './http/pets-vinculados.controller';
+import { CioController } from './http/cio.controller';
+import { ResumoConsultaController } from './http/resumo-consulta.controller';
+import { SintomasController } from './http/sintomas.controller';
 import { TratamentosController } from './http/tratamentos.controller';
 import { VacinacoesController } from './http/vacinacoes.controller';
 
@@ -27,6 +33,9 @@ import { VacinacoesController } from './http/vacinacoes.controller';
     LinhaDoTempoController,
     PetsVinculadosController,
     DocumentosController,
+    SintomasController,
+    CioController,
+    ResumoConsultaController,
   ],
   providers: [
     PoliticaSaude,
@@ -37,6 +46,9 @@ import { VacinacoesController } from './http/vacinacoes.controller';
     LinhaDoTempoService,
     PetsVinculadosService,
     DocumentosService,
+    SintomasService,
+    CioService,
+    ResumoConsultaService,
   ],
   exports: [PoliticaSaude],
 })

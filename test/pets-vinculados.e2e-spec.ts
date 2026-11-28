@@ -121,6 +121,37 @@ describe('UC-20 e UC-22 · Pets vinculados e perfil para a empresa (API)', () =>
     expect(resposta.body).not.toHaveProperty('exames');
   });
 
+  it('deve mostrar o peso e as rotinas só depois que o tutor libera, e só para ler', async () => {
+    await prisma.registroPeso.create({
+      data: {
+        petId: thor,
+        data: new Date('2026-11-20T00:00:00Z'),
+        pesoKg: 29.5,
+      },
+    });
+    const antes = await como(
+      token,
+      http().get(`/v1/empresas/${empresaId}/pets/${thor}/perfil`),
+    ).expect(200);
+    expect(antes.body).not.toHaveProperty('pesos');
+    await prisma.compartilhamentoPet.updateMany({
+      where: { petId: thor, empresaId },
+      data: { escopos: { push: ['PESO', 'ROTINAS'] } },
+    });
+    const depois = await como(
+      token,
+      http().get(`/v1/empresas/${empresaId}/pets/${thor}/perfil`),
+    ).expect(200);
+    expect(depois.body).toMatchObject({
+      secoes: ['vacinas', 'peso', 'rotinas'],
+      pesos: [{ data: '2026-11-20', pesoKg: 29.5 }],
+      rotinas: [],
+    });
+    expect(depois.body).not.toHaveProperty('alimentacao');
+    // A curva de peso continua sendo da família: a empresa não lê nem registra pela rota do tutor.
+    await como(token, http().get(`/v1/pets/${thor}/pesos`)).expect(403);
+  });
+
   it('CT-20-02 e CT-22-02: deve negar o pet sem vínculo com a empresa', async () => {
     await como(
       token,

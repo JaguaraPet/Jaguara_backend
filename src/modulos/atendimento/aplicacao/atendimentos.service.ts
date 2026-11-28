@@ -1,3 +1,6 @@
+import { hojeBrasilia } from '../../notificacao/dominio/lembretes';
+import { problemaNoPeso } from '../../rotina/dominio/peso';
+import { movimentarEstoque } from './estoque';
 import { Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../../../compartilhado/auditoria/auditoria.service';
 import { garantirMesmaEmpresa } from '../../../compartilhado/auth/escopo-empresa';
@@ -50,7 +53,13 @@ export class AtendimentosService {
       atendidoEm?: string;
       procedimentosRealizados: string;
       observacoesClinicas?: string;
-      itens: { servicoId: string; quantidade: number; observacao?: string }[];
+      pesoKg?: number;
+      itens: {
+        servicoId?: string;
+        produtoId?: string;
+        quantidade: number;
+        observacao?: string;
+      }[];
     },
   ): Promise<Atendimento> {
     const agendamento = await this.prisma.agendamento.findUnique({
@@ -92,37 +101,29 @@ export class AtendimentosService {
       );
     }
 
-    const ids = [...new Set(dados.itens.map((i) => i.servicoId))];
-    const servicos = await this.prisma.servico.findMany({
-      where: { id: { in: ids } },
-    });
-    const porId = new Map(servicos.map((s) => [s.id, s]));
-    const itens: ItemCobrado[] = dados.itens.map((item, indice) => {
-      const servico = porId.get(item.servicoId);
-      if (!servico || servico.empresaId !== agendamento.servico.empresaId) {
-        throw Erros.dadosInvalidos(
-          `itens[${indice}].servicoId`,
-          'Escolha um serviço da sua empresa.',
+    const empresaId = agendamento.servico.empresaId;
+    const diaDoAtendimento = hojeBrasilia(atendidoEm ?? new Date());
+    if (dados.pesoKg !== undefined) {
+      const problema = problemaNoPeso(
+        dados.pesoKg,
+        diaDoAtendimento,
+        hojeBrasilia(),
+      );
+      if (problema) throw Erros.dadosInvalidos('pesoKg', problema.mensagem);
+      if (!(await this.podeRegistrarNaSaude(agendamento.petId, empresaId))) {
+        throw Erros.semPermissao(
+          'Para o peso ir para o app do tutor, peça a ele para liberar a edição clínica para a clínica.',
         );
       }
-      return {
-        servicoId: item.servicoId,
-        quantidade: item.quantidade,
-        observacao: item.observacao,
-        valorUnitario: valorDoItem(
-          item,
-          {
-            servicoId: agendamento.servicoId,
-            precoContratado: agendamento.precoContratado.toNumber(),
-          },
-          servico.preco.toNumber(),
-        ),
-      };
+    }
+    const itens = await this.itensCobrados(dados.itens, empresaId, {
+      servicoId: agendamento.servicoId,
+      precoContratado: agendamento.precoContratado.toNumber(),
     });
 
     const agora = new Date();
-    const [criado] = await this.prisma.$transaction([
-      this.prisma.atendimento.create({
+    const criado = await this.prisma.$transaction(async (tx) => {
+      const novo = await tx.atendimento.create({
         data: {
           agendamentoId,
           petId: agendamento.petId,
@@ -142,12 +143,31 @@ export class AtendimentosService {
           itemAtendimento: { create: itens },
         },
         include: COM_ITENS,
-      }),
-      this.prisma.agendamento.update({
+      });
+      await tx.agendamento.update({
         where: { id: agendamentoId },
         data: { status: 'REALIZADO' },
-      }),
-    ]);
+      });
+      // Produto com estoque controlado: sai do estoque na venda, com o registro no histórico.
+      for (const i of itens.filter((x) => x.produtoId)) {
+        await movimentarEstoque(tx, {
+          produtoId: i.produtoId!,
+          tipo: 'VENDA',
+          quantidade: -i.quantidade,
+          motivo: 'Vendido no atendimento',
+          usuarioId: usuario.sub,
+          atendimentoId: novo.id,
+        });
+      }
+      return novo;
+    });
+    if (dados.pesoKg !== undefined)
+      await this.pesoDaClinica(
+        agendamento.petId,
+        empresaId,
+        diaDoAtendimento,
+        dados.pesoKg,
+      );
     const resposta = this.resposta(criado);
     await this.webhooks.publicar('atendimento.finalizado', {
       atendimentoId: criado.id,
@@ -159,6 +179,55 @@ export class AtendimentosService {
     // Duas horas depois, os responsáveis recebem o pedido de avaliação.
     await this.avaliacoes?.pedirAvaliacao(agendamentoId);
     return resposta;
+  }
+
+  /** Como vacina e exame, o peso só vai para o app com a edição clínica (ou cliente sem conta). */
+  private async podeRegistrarNaSaude(petId: string, empresaId: string) {
+    const agora = new Date();
+    const [edicao, semConta] = await Promise.all([
+      this.prisma.compartilhamentoPet.count({
+        where: {
+          petId,
+          empresaId,
+          status: 'ATIVO',
+          escopos: { has: 'EDICAO_CLINICA' },
+          OR: [{ dataExpiracao: null }, { dataExpiracao: { gt: agora } }],
+        },
+      }),
+      this.prisma.clientePet.count({
+        where: { petId, cliente: { empresaId, ativo: true, tutorId: null } },
+      }),
+    ]);
+    return edicao > 0 || semConta > 0;
+  }
+
+  /**
+   * O peso pesado no atendimento entra na curva do tutor (um por dia; troca o do mesmo dia), com
+   * a marca da clínica, e vira o peso do cadastro se for o mais recente.
+   */
+  private async pesoDaClinica(
+    petId: string,
+    empresaId: string,
+    dia: string,
+    pesoKg: number,
+  ) {
+    const data = new Date(`${dia}T00:00:00Z`);
+    const valores = { pesoKg, empresaId, tutorId: null, observacao: null };
+    await this.prisma.registroPeso.upsert({
+      where: { petId_data: { petId, data } },
+      create: { petId, data, ...valores },
+      update: valores,
+    });
+    const ultimo = await this.prisma.registroPeso.findFirst({
+      where: { petId },
+      orderBy: { data: 'desc' },
+      select: { pesoKg: true },
+    });
+    if (ultimo)
+      await this.prisma.pet.update({
+        where: { id: petId },
+        data: { pesoKg: ultimo.pesoKg },
+      });
   }
 
   /** Consulta pela empresa do agendamento. */
@@ -237,6 +306,77 @@ export class AtendimentosService {
     return this.resposta(alterado);
   }
 
+  /**
+   * Itens da conta do atendimento: serviços (o agendado pelo preço contratado, RN27; os extras
+   * pelo preço atual) e produtos vendidos na hora, todos da empresa. Produto com estoque
+   * controlado não pode passar do que tem.
+   */
+  async itensCobrados(
+    pedidos: {
+      servicoId?: string;
+      produtoId?: string;
+      quantidade: number;
+      observacao?: string;
+    }[],
+    empresaId: string,
+    agendado: { servicoId: string; precoContratado: number },
+  ): Promise<ItemCobrado[]> {
+    const idsServico = [
+      ...new Set(pedidos.flatMap((i) => (i.servicoId ? [i.servicoId] : []))),
+    ];
+    const idsProduto = [
+      ...new Set(pedidos.flatMap((i) => (i.produtoId ? [i.produtoId] : []))),
+    ];
+    const [servicos, produtos] = await Promise.all([
+      this.prisma.servico.findMany({ where: { id: { in: idsServico } } }),
+      this.prisma.produto.findMany({ where: { id: { in: idsProduto } } }),
+    ]);
+    const servicoPorId = new Map(servicos.map((s) => [s.id, s]));
+    const produtoPorId = new Map(produtos.map((p) => [p.id, p]));
+    return pedidos.map((item, indice) => {
+      if (!item.servicoId === !item.produtoId) {
+        throw Erros.dadosInvalidos(
+          `itens[${indice}]`,
+          'Cada item é um serviço ou um produto.',
+        );
+      }
+      if (item.produtoId) {
+        const produto = produtoPorId.get(item.produtoId);
+        if (!produto || produto.empresaId !== empresaId || produto.excluidoEm) {
+          throw Erros.dadosInvalidos(
+            `itens[${indice}].produtoId`,
+            'Escolha um produto da sua empresa.',
+          );
+        }
+        if (produto.estoque !== null && produto.estoque < item.quantidade) {
+          throw Erros.conflito(
+            'PRODUTO_SEM_ESTOQUE',
+            `Só há ${produto.estoque} de ${produto.nome} no estoque.`,
+          );
+        }
+        return {
+          produtoId: produto.id,
+          quantidade: item.quantidade,
+          observacao: item.observacao,
+          valorUnitario: produto.preco.toNumber(),
+        };
+      }
+      const servico = servicoPorId.get(item.servicoId!);
+      if (!servico || servico.empresaId !== empresaId) {
+        throw Erros.dadosInvalidos(
+          `itens[${indice}].servicoId`,
+          'Escolha um serviço da sua empresa.',
+        );
+      }
+      return {
+        servicoId: servico.id,
+        quantidade: item.quantidade,
+        observacao: item.observacao,
+        valorUnitario: valorDoItem(item, agendado, servico.preco.toNumber()),
+      };
+    });
+  }
+
   private resposta(a: {
     id: string;
     agendamentoId: string | null;
@@ -246,14 +386,16 @@ export class AtendimentosService {
     observacoesClinicas: string | null;
     finalizadoEm: Date | null;
     itemAtendimento: {
-      servicoId: string;
+      servicoId: string | null;
+      produtoId: string | null;
       quantidade: number;
       valorUnitario: { toNumber(): number };
       observacao: string | null;
     }[];
   }): Atendimento {
     const itens = a.itemAtendimento.map((i) => ({
-      servicoId: i.servicoId,
+      servicoId: i.servicoId ?? undefined,
+      produtoId: i.produtoId ?? undefined,
       quantidade: i.quantidade,
       valorUnitario: i.valorUnitario.toNumber(),
       observacao: i.observacao ?? undefined,

@@ -1,6 +1,7 @@
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { ErroNegocio } from '../../../compartilhado/erros/erro-negocio';
 import type { PrismaService } from '../../../compartilhado/prisma/prisma.service';
+import type { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 import { MinhaContaService } from './minha-conta.service';
 
 describe('MinhaContaService (dados da própria conta)', () => {
@@ -85,5 +86,45 @@ describe('MinhaContaService (dados da própria conta)', () => {
     await expect(
       servico.atualizar(tutor, { telefone: '98888' }),
     ).rejects.toBeInstanceOf(ErroNegocio);
+  });
+
+  it('deve guardar a foto de perfil com chave nova, mostrar a URL e tirar a foto', async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const findUnique = jest.fn().mockResolvedValue({
+      email: 'ana@exemplo.com',
+      telefone: null,
+      fotoUrl: 'contas/t1/foto-a.jpg',
+      tutor: { nome: 'Ana Ribeiro' },
+      funcionarioEnterprise: null,
+      empresaEnterprise: null,
+    });
+    const armazenamento = {
+      urlEnvio: jest.fn((chave: string) => `https://s3/envio/${chave}`),
+      urlLeitura: jest.fn((chave: string) => `https://s3/leitura/${chave}`),
+    };
+    const servico = new MinhaContaService(
+      { usuario: { update, findUnique } } as unknown as PrismaService,
+      armazenamento as unknown as Armazenamento,
+    );
+    const { urlEnvio } = await servico.prepararFoto(tutor, {
+      nomeArquivo: 'eu.JPG',
+      tamanhoBytes: 2048,
+    });
+    const chave = (update.mock.calls[0] as [{ data: { fotoUrl: string } }])[0]
+      .data.fotoUrl;
+    expect(chave).toMatch(/^contas\/t1\/foto-[0-9a-f-]+\.jpg$/);
+    expect(urlEnvio).toBe(`https://s3/envio/${chave}`);
+    await expect(servico.ler(tutor)).resolves.toMatchObject({
+      nome: 'Ana Ribeiro',
+      fotoUrl: 'https://s3/leitura/contas/t1/foto-a.jpg',
+    });
+    await expect(
+      servico.prepararFoto(tutor, { nomeArquivo: 'eu.gif', tamanhoBytes: 10 }),
+    ).rejects.toBeInstanceOf(ErroNegocio);
+    await servico.removerFoto(tutor);
+    expect(update).toHaveBeenLastCalledWith({
+      where: { id: 't1' },
+      data: { fotoUrl: null },
+    });
   });
 });

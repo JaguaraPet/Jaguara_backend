@@ -31,6 +31,17 @@ export class AssinaturasController {
     return this.assinaturas.assinar(usuario);
   }
 
+  /** Renovação automática no cartão: devolve onde o tutor autoriza no Mercado Pago. */
+  @Auditar({
+    acao: 'ASSINATURA_AUTOMATICA',
+    entidade: 'Assinatura',
+    nivel: 'INFO',
+  })
+  @Post('automatica')
+  assinarAutomatico(@UsuarioAtual() usuario: UsuarioAutenticado) {
+    return this.assinaturas.assinarAutomatico(usuario);
+  }
+
   @Auditar({
     acao: 'ASSINATURA_CANCELADA',
     entidade: 'Assinatura',

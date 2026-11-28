@@ -29,7 +29,12 @@ export function podeExcluirPet(historico: {
 }
 
 export type NivelAcessoPet =
-  'RESPONSAVEL_PRINCIPAL' | 'RESPONSAVEL' | 'EMPRESA' | 'NENHUM';
+  | 'RESPONSAVEL_PRINCIPAL'
+  | 'RESPONSAVEL'
+  /** Pet sitter no período aceito: cuida do dia a dia, não mexe nos dados da família. */
+  | 'CUIDADOR'
+  | 'EMPRESA'
+  | 'NENHUM';
 
 export const TAMANHO_MAXIMO_FOTO = 8 * 1024 * 1024;
 const EXTENSOES_FOTO = ['jpg', 'jpeg', 'png', 'webp', 'heic'];
@@ -46,6 +51,16 @@ export function problemaNaFoto(
   if (tamanhoBytes <= 0) return 'A foto está vazia.';
   if (tamanhoBytes > TAMANHO_MAXIMO_FOTO) return 'A foto passa de 8 MB.';
   return null;
+}
+
+/** Foto de perfil de quem usa o app; cada envio ganha uma chave nova (sem cache da antiga). */
+export function chaveDaFotoDaConta(
+  usuarioId: string,
+  id: string,
+  nomeArquivo: string,
+): string {
+  const extensao = nomeArquivo.split('.').pop()!.toLowerCase();
+  return `contas/${usuarioId}/foto-${id}.${extensao}`;
 }
 
 /** Cada foto nova ganha uma chave nova, para o app não mostrar a antiga do cache. */

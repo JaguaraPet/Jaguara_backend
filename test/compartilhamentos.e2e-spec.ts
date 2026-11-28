@@ -94,6 +94,73 @@ describe('UC-11 · Compartilhamento do perfil do pet (API)', () => {
     ]);
   });
 
+  it('deve mandar a ficha para quem cuida com rotinas, alimentação, peso e o recado', async () => {
+    await prisma.rotina.create({
+      data: {
+        petId,
+        titulo: 'Passeio',
+        tipo: 'PASSEIO',
+        frequencia: 'DIARIA',
+        horarios: ['07:00', '19:00'],
+        dataInicio: new Date('2026-11-01T00:00:00Z'),
+        criadoPorId: (await prisma.tutor.findFirstOrThrow()).id,
+      },
+    });
+    await prisma.planoAlimentar.create({
+      data: {
+        petId,
+        alimento: 'Ração light',
+        metaDiariaGramas: 250,
+        refeicoesPorDia: 2,
+        dataInicio: new Date('2026-11-01T00:00:00Z'),
+        ativo: true,
+      },
+    });
+    await prisma.registroPeso.create({
+      data: { petId, data: new Date('2026-11-20T00:00:00Z'), pesoKg: 29.5 },
+    });
+    emails.length = 0;
+    const criado = await como(
+      tokenAna,
+      http()
+        .post(`/v1/pets/${petId}/compartilhamentos`)
+        .send({
+          destinatarioEmail: 'sitter@exemplo.com',
+          escopos: ['ROTINAS', 'ALIMENTACAO', 'PESO', 'ALERGIAS'],
+          recado: 'Me liga se ele não comer: 11 99999-0000.',
+        }),
+    ).expect(201);
+    const ficha = criado.body as Compartilhamento & { recado?: string };
+    expect(ficha.recado).toBe('Me liga se ele não comer: 11 99999-0000.');
+    expect(emails[0]).toMatchObject({
+      dados: { recado: 'Me liga se ele não comer: 11 99999-0000.' },
+    });
+    const token = tokenDoLink(ficha.link!);
+    const perfil = await http().get(`/v1/compartilhados/${token}`).expect(200);
+    expect(perfil.body).toMatchObject({
+      secoes: ['alergias', 'rotinas', 'alimentacao', 'peso'],
+      recado: 'Me liga se ele não comer: 11 99999-0000.',
+    });
+    const rotinas = await http()
+      .get(`/v1/compartilhados/${token}/rotinas`)
+      .expect(200);
+    expect(rotinas.body).toEqual([
+      { titulo: 'Passeio', regra: 'Todo dia · 07:00 e 19:00' },
+    ]);
+    const alimentacao = await http()
+      .get(`/v1/compartilhados/${token}/alimentacao`)
+      .expect(200);
+    expect(alimentacao.body).toEqual([
+      expect.objectContaining({ alimento: 'Ração light', refeicoesPorDia: 2 }),
+    ]);
+    const peso = await http()
+      .get(`/v1/compartilhados/${token}/peso`)
+      .expect(200);
+    expect(peso.body).toEqual([{ data: '2026-11-20', pesoKg: 29.5 }]);
+    // Sai do caminho dos testes seguintes, que contam os compartilhamentos do pet.
+    await prisma.compartilhamentoPet.delete({ where: { id: ficha.id } });
+  });
+
   it('CT-11-02: deve negar os exames a quem só recebeu vacinas', async () => {
     const token = tokenDoLink(porEmail.link!);
     await http().get(`/v1/compartilhados/${token}/exames`).expect(403);
@@ -136,6 +203,16 @@ describe('UC-11 · Compartilhamento do perfil do pet (API)', () => {
       http()
         .post(`/v1/pets/${petId}/compartilhamentos`)
         .send({ destinatarioEmail: 'a@b.com', escopos: ['EDICAO_CLINICA'] }),
+    ).expect(422);
+    // Sintomas e cio também só para empresas.
+    await como(
+      tokenAna,
+      http()
+        .post(`/v1/pets/${petId}/compartilhamentos`)
+        .send({
+          destinatarioEmail: 'a@b.com',
+          escopos: ['VACINAS', 'SINTOMAS'],
+        }),
     ).expect(422);
     await como(
       tokenAna,

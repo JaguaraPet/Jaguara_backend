@@ -1,6 +1,5 @@
 import { Logger, Provider } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Ambiente } from '../../../compartilhado/config/ambiente';
+import { CredenciaisPagamentoService } from '../aplicacao/credenciais-pagamento.service';
 import {
   statusDaAssinaturaGateway,
   type StatusAssinaturaEmpresa,
@@ -153,13 +152,48 @@ export class GatewayAssinaturasSimulado extends GatewayAssinaturas {
   }
 }
 
+/** Escolhe a cada chamada: conta do Jaguara configurada (Mercado Pago) ou simulado. */
+export class GatewayAssinaturasRoteado extends GatewayAssinaturas {
+  private readonly simuladoInterno = new GatewayAssinaturasSimulado();
+  private real?: { token: string; gateway: GatewayAssinaturasMercadoPago };
+
+  constructor(private readonly credenciais: CredenciaisPagamentoService) {
+    super();
+  }
+
+  /** Sem conta configurada, as assinaturas ficam ativas na hora (demonstração). */
+  async simulado(): Promise<boolean> {
+    return this.credenciais.simulado();
+  }
+
+  private async gateway(): Promise<GatewayAssinaturas> {
+    const { accessToken } = await this.credenciais.atual();
+    if (!accessToken) return this.simuladoInterno;
+    if (this.real?.token !== accessToken) {
+      this.real = {
+        token: accessToken,
+        gateway: new GatewayAssinaturasMercadoPago(accessToken),
+      };
+    }
+    return this.real.gateway;
+  }
+
+  async criar(a: NovaAssinatura) {
+    return (await this.gateway()).criar(a);
+  }
+
+  async consultar(id: string) {
+    return (await this.gateway()).consultar(id);
+  }
+
+  async cancelar(id: string) {
+    return (await this.gateway()).cancelar(id);
+  }
+}
+
 export const provedorGatewayAssinaturas: Provider = {
   provide: GatewayAssinaturas,
-  inject: [ConfigService],
-  useFactory: (config: ConfigService<Ambiente, true>) => {
-    const token = config.get('MP_ACCESS_TOKEN', { infer: true });
-    return token
-      ? new GatewayAssinaturasMercadoPago(token)
-      : new GatewayAssinaturasSimulado();
-  },
+  inject: [CredenciaisPagamentoService],
+  useFactory: (credenciais: CredenciaisPagamentoService) =>
+    new GatewayAssinaturasRoteado(credenciais),
 };

@@ -1,3 +1,4 @@
+import { ExigeDoisFatoresNaHora } from '../../../compartilhado/auth/dois-fatores.guard';
 import {
   Controller,
   Delete,
@@ -37,7 +38,8 @@ export class RecebimentosController {
   }
 
   @SomenteEnterprise()
-  @Permissoes('empresa:editar')
+  @Permissoes('financeiro:configurar')
+  @ExigeDoisFatoresNaHora()
   @Post('empresas/:empresaId/recebimentos/conexao')
   conectar(
     @UsuarioAtual() usuario: UsuarioAutenticado,
@@ -47,7 +49,8 @@ export class RecebimentosController {
   }
 
   @SomenteEnterprise()
-  @Permissoes('empresa:editar')
+  @Permissoes('financeiro:configurar')
+  @ExigeDoisFatoresNaHora()
   @Auditar({
     acao: 'RECEBIMENTO_DESCONECTADO',
     entidade: 'ContaRecebimento',

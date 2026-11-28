@@ -1,3 +1,4 @@
+import { regraDaRotina } from '../../saude/dominio/perfil-empresa';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'node:crypto';
@@ -23,6 +24,8 @@ export interface Compartilhamento {
   escopos: Escopo[];
   dataExpiracao?: string;
   status: SituacaoLink;
+  /** Recado para quem cuida, mostrado no link por e-mail. */
+  recado?: string;
   /** Só na criação: o link não é guardado em texto puro. */
   link?: string;
 }
@@ -65,6 +68,7 @@ export class CompartilhamentosService {
       destinatarioEmail?: string;
       escopos: Escopo[];
       dataExpiracao?: string;
+      recado?: string;
     },
   ): Promise<Compartilhamento> {
     await this.garantirResponsavel(usuario, petId);
@@ -86,6 +90,8 @@ export class CompartilhamentosService {
         empresaId: pedido.empresaId,
         destinatarioEmail: pedido.destinatarioEmail?.trim().toLowerCase(),
         escopos,
+        // O recado só faz sentido no link por e-mail (a empresa vê o perfil dentro do sistema).
+        recado: pedido.destinatarioEmail ? pedido.recado?.trim() || null : null,
         token: resumo(token),
         dataConcessao: new Date(),
         dataExpiracao: pedido.dataExpiracao
@@ -107,6 +113,7 @@ export class CompartilhamentosService {
         tutor: tutor?.nome ?? 'Um tutor',
         pet: criado.pet.nome,
         secoes: escopos.map((e) => ROTULO_ESCOPO[e]).join(', '),
+        ...(criado.recado ? { recado: criado.recado } : {}),
         link,
         validade: criado.dataExpiracao
           ? criado.dataExpiracao.toLocaleString('pt-BR', {
@@ -158,6 +165,7 @@ export class CompartilhamentosService {
       secoes: (Object.keys(SECOES) as Secao[]).filter((s) =>
         c.escopos.includes(SECOES[s]),
       ),
+      ...(c.recado ? { recado: c.recado } : {}),
       dataExpiracao: c.dataExpiracao?.toISOString(),
     };
   }
@@ -222,6 +230,38 @@ export class CompartilhamentosService {
           descricao: a.descricao,
           gravidade: a.gravidade,
         }));
+      // Ficha para quem cuida: as rotinas ativas, o plano alimentar e a curva de peso.
+      case 'rotinas':
+        return (
+          await this.prisma.rotina.findMany({
+            where: { petId: c.petId, ativa: true },
+            orderBy: { titulo: 'asc' },
+          })
+        ).map((r) => ({ titulo: r.titulo, regra: regraDaRotina(r) }));
+      case 'alimentacao': {
+        const plano = await this.prisma.planoAlimentar.findFirst({
+          where: { petId: c.petId, ativo: true },
+          orderBy: { criadoEm: 'desc' },
+        });
+        return plano
+          ? [
+              {
+                alimento: plano.alimento,
+                metaDiariaGramas: plano.metaDiariaGramas.toNumber(),
+                limiteDiarioGramas: plano.limiteDiarioGramas?.toNumber(),
+                refeicoesPorDia: plano.refeicoesPorDia,
+              },
+            ]
+          : [];
+      }
+      case 'peso':
+        return (
+          await this.prisma.registroPeso.findMany({
+            where: { petId: c.petId },
+            orderBy: { data: 'desc' },
+            take: 12,
+          })
+        ).map((p) => ({ data: dia(p.data), pesoKg: p.pesoKg.toNumber() }));
     }
   }
 
@@ -250,12 +290,14 @@ export class CompartilhamentosService {
     escopos: Escopo[];
     dataExpiracao: Date | null;
     status: SituacaoLink;
+    recado?: string | null;
   }): Compartilhamento {
     return {
       id: c.id,
       empresaId: c.empresaId ?? undefined,
       destinatarioEmail: c.destinatarioEmail ?? undefined,
       escopos: c.escopos,
+      recado: c.recado ?? undefined,
       dataExpiracao: c.dataExpiracao?.toISOString(),
       status: situacao(c, new Date()),
     };

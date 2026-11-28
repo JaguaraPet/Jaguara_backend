@@ -50,6 +50,30 @@ describe('compartilhamento do pet (UC-11, RN15)', () => {
     ).toBeNull();
   });
 
+  it('deve levar peso, alimentação e rotinas por e-mail e reservar sintomas e cio para empresas', () => {
+    expect(
+      validarCompartilhamento(
+        {
+          destinatarioEmail: 'a@b.c',
+          escopos: ['ROTINAS', 'ALIMENTACAO', 'PESO'],
+        },
+        agora,
+      ),
+    ).toBeNull();
+    expect(
+      validarCompartilhamento(
+        { destinatarioEmail: 'a@b.c', escopos: ['VACINAS', 'SINTOMAS'] },
+        agora,
+      )?.mensagem,
+    ).toMatch(/só podem ser dados a empresas/);
+    expect(
+      validarCompartilhamento(
+        { empresaId: 'e1', escopos: ['SINTOMAS', 'CIO'] },
+        agora,
+      ),
+    ).toBeNull();
+  });
+
   it('deve tratar o link vencido como expirado', () => {
     expect(situacao({ status: 'ATIVO', dataExpiracao: null }, agora)).toBe(
       'ATIVO',

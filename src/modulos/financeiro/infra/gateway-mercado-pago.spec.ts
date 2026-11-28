@@ -1,11 +1,10 @@
 import {
   GatewayIndisponivel,
   GatewayMercadoPago,
-  statusDaOrdem,
 } from './gateway-mercado-pago';
-import { CARTAO_RECUSADO, GatewaySimulado } from './gateway-simulado';
+import { GatewaySimulado } from './gateway-simulado';
 
-describe('gateways de pagamento', () => {
+describe('gateways de pagamento (Checkout Pro)', () => {
   const resposta = (status: number, corpo: unknown) =>
     new Response(JSON.stringify(corpo), {
       status,
@@ -14,255 +13,142 @@ describe('gateways de pagamento', () => {
   const gatewayCom = (buscar: jest.Mock) =>
     new GatewayMercadoPago(
       'TEST-token',
-      undefined,
+      'https://api.exemplo/v1/webhooks/pagamentos',
       'https://mp.exemplo',
       buscar,
     );
+  const checkout = {
+    pagamentoId: 'p1',
+    valor: 60,
+    descricao: 'Banho - Thor',
+    emailPagador: 'ana@exemplo.com',
+    urlRetorno: 'https://jaguara.exemplo/pagamento-concluido',
+  };
 
-  it('deve criar a ordem PIX com chave de idempotência e devolver o copia e cola', async () => {
-    const buscar = jest.fn().mockResolvedValue(
-      resposta(201, {
-        id: 'ORD01',
-        status: 'action_required',
-        status_detail: 'waiting_transfer',
-        transactions: {
-          payments: [
-            {
-              id: 'PAY01',
-              status: 'action_required',
-              status_detail: 'waiting_transfer',
-              payment_method: { id: 'pix', qr_code: 'pix-copia-e-cola' },
-            },
-          ],
-        },
-      }),
-    );
-    await expect(
-      gatewayCom(buscar).criarCobranca({
-        pagamentoId: 'p1',
-        valor: 60,
-        metodo: 'PIX',
-        descricao: 'Banho - Thor',
-        emailPagador: 'ana@exemplo.com',
-      }),
-    ).resolves.toEqual({
-      codigoTransacao: 'ORD01',
-      status: 'PENDENTE',
-      detalhe: 'waiting_transfer',
-      qrCode: 'pix-copia-e-cola',
-      boleto: undefined,
+  it('CT-44-01: deve abrir a página do Mercado Pago com o nosso id e o aviso de volta', async () => {
+    const buscar = jest
+      .fn()
+      .mockResolvedValue(
+        resposta(201, { id: 'PREF1', init_point: 'https://mp/checkout/PREF1' }),
+      );
+    await expect(gatewayCom(buscar).criarCheckout(checkout)).resolves.toEqual({
+      urlPagamento: 'https://mp/checkout/PREF1',
     });
     const [url, opcoes] = buscar.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://mp.exemplo/v1/orders');
-    const cabecalhos = opcoes.headers as Record<string, string>;
-    expect(cabecalhos['X-Idempotency-Key']).toBe('p1');
-    expect(cabecalhos.Authorization).toBe('Bearer TEST-token');
-    expect(JSON.parse(opcoes.body as string)).toMatchObject({
-      type: 'online',
-      processing_mode: 'automatic',
-      total_amount: '60.00',
+    expect(url).toBe('https://mp.exemplo/checkout/preferences');
+    expect((opcoes.headers as Record<string, string>).Authorization).toBe(
+      'Bearer TEST-token',
+    );
+    const corpo = JSON.parse(opcoes.body as string) as Record<string, unknown>;
+    expect(corpo).toMatchObject({
       external_reference: 'p1',
-      payer: { email: 'ana@exemplo.com' },
-      transactions: {
-        payments: [
-          {
-            amount: '60.00',
-            payment_method: { id: 'pix', type: 'bank_transfer' },
-          },
-        ],
-      },
+      notification_url: 'https://api.exemplo/v1/webhooks/pagamentos',
+      items: [expect.objectContaining({ unit_price: 60, quantity: 1 })],
     });
+    expect(corpo).not.toHaveProperty('marketplace_fee');
   });
 
-  it('deve emitir o boleto com CPF e endereço e cobrar em nome da empresa com a taxa', async () => {
-    const buscar = jest.fn().mockResolvedValue(
-      resposta(201, {
-        id: 'ORD02',
-        status: 'action_required',
-        transactions: {
-          payments: [
-            {
-              status_detail: 'waiting_payment',
-              date_of_expiration: '2026-11-25T23:59:59-03:00',
-              payment_method: {
-                ticket_url: 'https://mp/boleto',
-                digitable_line: '23790000',
-              },
-            },
-          ],
-        },
-      }),
-    );
-    const situacao = await gatewayCom(buscar).criarCobranca({
-      pagamentoId: 'p2',
-      valor: 100,
-      metodo: 'BOLETO',
-      descricao: 'Consulta',
-      emailPagador: 'ana@exemplo.com',
-      pagador: {
-        nome: 'Ana Maria Ribeiro',
-        cpf: '52998224725',
-        endereco: {
-          cep: '01001000',
-          logradouro: 'Praça da Sé',
-          numero: '',
-          bairro: 'Sé',
-          cidade: 'São Paulo',
-          uf: 'SP',
-        },
-      },
-      vendedor: { token: 'TOKEN-DA-EMPRESA', taxa: 2.5 },
-    });
-    expect(situacao.boleto).toEqual({
-      url: 'https://mp/boleto',
-      linhaDigitavel: '23790000',
-      vencimento: '2026-11-25T23:59:59-03:00',
+  it('deve cobrar em nome da empresa conectada, com a taxa do Jaguara', async () => {
+    const buscar = jest
+      .fn()
+      .mockResolvedValue(
+        resposta(201, { id: 'PREF2', init_point: 'https://mp/checkout/PREF2' }),
+      );
+    await gatewayCom(buscar).criarCheckout({
+      ...checkout,
+      vendedor: { token: 'TOKEN-EMPRESA', taxa: 3 },
     });
     const [, opcoes] = buscar.mock.calls[0] as [string, RequestInit];
     expect((opcoes.headers as Record<string, string>).Authorization).toBe(
-      'Bearer TOKEN-DA-EMPRESA',
+      'Bearer TOKEN-EMPRESA',
     );
     expect(JSON.parse(opcoes.body as string)).toMatchObject({
-      marketplace_fee: '2.50',
-      payer: {
-        first_name: 'Ana',
-        last_name: 'Maria Ribeiro',
-        identification: { type: 'CPF', number: '52998224725' },
-        address: { street_number: 'S/N', state: 'SP' },
-      },
-      transactions: {
-        payments: [
+      marketplace_fee: 3,
+    });
+  });
+
+  it('deve consultar o pagamento do aviso e devolver o meio usado e o nosso id', async () => {
+    const buscar = jest.fn().mockResolvedValue(
+      resposta(200, {
+        id: 123,
+        status: 'approved',
+        status_detail: 'accredited',
+        external_reference: 'p1',
+        payment_type_id: 'bank_transfer',
+      }),
+    );
+    await expect(gatewayCom(buscar).consultar('123')).resolves.toEqual({
+      codigoTransacao: '123',
+      referencia: 'p1',
+      status: 'ACEITO',
+      metodo: 'PIX',
+      detalhe: 'accredited',
+    });
+    // Id que não é do Mercado Pago nem chega a ser consultado.
+    await expect(
+      gatewayCom(buscar).consultar('aguardando-x'),
+    ).resolves.toBeNull();
+  });
+
+  it('deve preferir o pagamento aprovado entre as tentativas da mesma cobrança', async () => {
+    const buscar = jest.fn().mockResolvedValue(
+      resposta(200, {
+        results: [
           {
-            payment_method: { id: 'boleto', type: 'ticket' },
-            expiration_time: 'P3D',
+            id: 2,
+            status: 'rejected',
+            external_reference: 'p1',
+            payment_type_id: 'credit_card',
+          },
+          {
+            id: 1,
+            status: 'approved',
+            external_reference: 'p1',
+            payment_type_id: 'credit_card',
           },
         ],
-      },
-    });
-  });
-
-  it('deve mandar só o token do cartão, aceitar a recusa (402) e consultar a ordem', async () => {
-    const buscar = jest
-      .fn()
-      .mockResolvedValueOnce(
-        resposta(402, {
-          id: 'ORD03',
-          status: 'failed',
-          transactions: {
-            payments: [
-              {
-                status: 'failed',
-                status_detail: 'rejected_insufficient_amount',
-              },
-            ],
-          },
-        }),
-      )
-      .mockResolvedValueOnce(
-        resposta(200, { id: 'ORD04', status: 'processed' }),
-      );
-    const gateway = gatewayCom(buscar);
-    await expect(
-      gateway.criarCobranca({
-        pagamentoId: 'p3',
-        valor: 50,
+      }),
+    );
+    const achado = await gatewayCom(buscar).buscarPorReferencia(
+      'p1',
+      'TOKEN-EMPRESA',
+    );
+    expect(achado).toEqual(
+      expect.objectContaining({
+        codigoTransacao: '1',
+        status: 'ACEITO',
         metodo: 'CARTAO_CREDITO',
-        descricao: 'Banho',
-        emailPagador: 'a@b.c',
-        cartao: { token: 'tok', bandeira: 'visa', parcelas: 2 },
       }),
-    ).resolves.toMatchObject({
-      status: 'RECUSADO',
-      detalhe: 'rejected_insufficient_amount',
-    });
-    expect(
-      (
-        JSON.parse(
-          (buscar.mock.calls[0] as [string, RequestInit])[1].body as string,
-        ) as {
-          transactions: { payments: { payment_method: unknown }[] };
-        }
-      ).transactions.payments[0].payment_method,
-    ).toEqual({
-      id: 'visa',
-      type: 'credit_card',
-      token: 'tok',
-      installments: 2,
-    });
-    await expect(
-      gateway.consultar('ORD04', 'TOKEN-DA-EMPRESA'),
-    ).resolves.toMatchObject({
-      status: 'ACEITO',
-    });
-    expect((buscar.mock.calls[1] as [string])[0]).toBe(
-      'https://mp.exemplo/v1/orders/ORD04',
     );
-    await expect(gateway.consultar('../x')).resolves.toBeNull();
+    const [url] = buscar.mock.calls[0] as [string];
+    expect(url).toContain('external_reference=p1');
   });
 
-  it('deve traduzir os status da ordem', () => {
-    expect(statusDaOrdem('processed')).toBe('ACEITO');
-    expect(statusDaOrdem('action_required')).toBe('PENDENTE');
-    expect(statusDaOrdem('failed')).toBe('RECUSADO');
-    expect(statusDaOrdem('expired')).toBe('CANCELADO');
-    expect(statusDaOrdem('outro', 'rejected_by_bank')).toBe('RECUSADO');
-  });
-
-  it('deve tratar erro e falta de resposta como gateway indisponível', async () => {
-    const erro = gatewayCom(
-      jest.fn().mockResolvedValue(resposta(500, { message: 'falhou' })),
-    );
-    await expect(erro.consultar('ORD1')).rejects.toBeInstanceOf(
-      GatewayIndisponivel,
-    );
-    const rede = gatewayCom(
-      jest.fn().mockRejectedValue(new Error('ECONNRESET')),
-    );
+  it('deve avisar quando o Mercado Pago falha ou não responde', async () => {
     await expect(
-      rede.criarCobranca({
-        pagamentoId: 'p',
-        valor: 1,
-        metodo: 'PIX',
-        descricao: 'x',
-        emailPagador: 'a@b.c',
-      }),
+      gatewayCom(jest.fn().mockResolvedValue(resposta(500, {}))).criarCheckout(
+        checkout,
+      ),
     ).rejects.toBeInstanceOf(GatewayIndisponivel);
+    await expect(
+      gatewayCom(jest.fn().mockRejectedValue(new Error('rede'))).consultar('1'),
+    ).rejects.toBeInstanceOf(GatewayIndisponivel);
+    await expect(
+      gatewayCom(jest.fn().mockResolvedValue(resposta(404, {}))).consultar('1'),
+    ).resolves.toBeNull();
   });
 
-  it('deve simular PIX pendente até o pagamento e recusar o cartão de teste', async () => {
+  it('deve aprovar na hora no modo simulado, sem página', async () => {
     const simulado = new GatewaySimulado();
-    const pix = await simulado.criarCobranca({
-      pagamentoId: 'p1',
-      valor: 60,
-      metodo: 'PIX',
-    });
-    expect(pix.status).toBe('PENDENTE');
-    expect(pix.qrCode).toContain('SIMULADO');
+    const resultado = await simulado.criarCheckout(checkout);
+    const aprovado = resultado.aprovado;
+    expect('urlPagamento' in resultado).toBe(false);
+    expect(aprovado).toEqual(
+      expect.objectContaining({ referencia: 'p1', status: 'ACEITO' }),
+    );
+    await expect(simulado.buscarPorReferencia('p1')).resolves.toEqual(aprovado);
     await expect(
-      simulado.criarCobranca({ pagamentoId: 'p1', valor: 60, metodo: 'PIX' }),
-    ).resolves.toBe(pix);
-    simulado.pagarPix(pix.codigoTransacao);
-    await expect(
-      simulado.consultar(pix.codigoTransacao),
-    ).resolves.toMatchObject({ status: 'ACEITO' });
-    const recusado = await simulado.criarCobranca({
-      pagamentoId: 'p2',
-      valor: 60,
-      metodo: 'CARTAO_CREDITO',
-      cartao: { token: CARTAO_RECUSADO },
-    });
-    expect(recusado.status).toBe('RECUSADO');
-    const boleto = await simulado.criarCobranca({
-      pagamentoId: 'p3',
-      valor: 60,
-      metodo: 'BOLETO',
-    });
-    expect(boleto.status).toBe('PENDENTE');
-    expect(boleto.boleto?.linhaDigitavel).toMatch(/^23790/);
-    simulado.pagarPix(boleto.codigoTransacao);
-    await expect(
-      simulado.consultar(boleto.codigoTransacao),
-    ).resolves.toMatchObject({ status: 'ACEITO' });
-    await expect(simulado.consultar('0')).resolves.toBeNull();
+      simulado.consultar(aprovado!.codigoTransacao),
+    ).resolves.toEqual(aprovado);
   });
 });

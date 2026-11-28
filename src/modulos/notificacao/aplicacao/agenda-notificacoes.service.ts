@@ -26,8 +26,8 @@ export interface NovaNotificacao {
 }
 
 /**
- * Agenda as notificações automáticas na tabela `notificacao` (status AGENDADA) com o canal e
- * a antecedência que cada destinatário configurou (RN37, DS-06). O worker dispara as que
+ * Agenda as notificações automáticas na tabela `notificacao` (status AGENDADA) com os canais e
+ * as antecedências que cada destinatário configurou (RN37, DS-06). O worker dispara as que
  * vencem; cancelar a origem cancela os lembretes pendentes.
  */
 @Injectable()
@@ -61,27 +61,27 @@ export class AgendaNotificacoesService {
         n.tipoEvento,
         porChave.get(`${n.destinatarioId}:${n.tipoEvento}`),
       );
-      const dataProgramada = programar(
+      const datas = programar(
         n.dataReferencia,
         n.antecedenciaMinutos === undefined
           ? configuracao
-          : { ...configuracao, antecedenciaMinutos: n.antecedenciaMinutos },
+          : { ...configuracao, antecedencias: [n.antecedenciaMinutos] },
         agora,
       );
-      if (!dataProgramada) return [];
-      return [
-        {
+      // Um aviso por horário e por canal escolhido (ex.: no celular e por e-mail).
+      return datas.flatMap((dataProgramada) =>
+        configuracao.canais.map((canal) => ({
           destinatarioId: n.destinatarioId,
           titulo: n.titulo,
           mensagem: n.mensagem,
           origemTipo: n.origemTipo,
           origemId: n.origemId,
           dataProgramada,
-          canal: configuracao.canal,
+          canal,
           status: 'AGENDADA' as const,
           tentativas: 0,
-        },
-      ];
+        })),
+      );
     });
     if (dados.length === 0) return 0;
     const { count } = await this.prisma.notificacao.createMany({ data: dados });

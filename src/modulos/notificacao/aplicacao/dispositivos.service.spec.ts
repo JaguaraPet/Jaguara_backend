@@ -60,7 +60,9 @@ describe('Push pelo Expo (UC-31)', () => {
       'chave',
       http,
     );
-    await envio.enviar('ana', 'Vacina amanhã', 'V10 do Thor');
+    await envio.enviar('ana', 'Vacina amanhã', 'V10 do Thor', {
+      notificacaoId: 'n1',
+    });
     const [url, opcoes] = http.mock.calls[0] as unknown as [
       string,
       RequestInit,
@@ -72,12 +74,18 @@ describe('Push pelo Expo (UC-31)', () => {
         title: 'Vacina amanhã',
         body: 'V10 do Thor',
         sound: 'default',
+        channelId: 'lembretes',
+        data: { notificacaoId: 'n1' },
+        categoryId: 'lembrete',
       },
       {
         to: TOKEN_B,
         title: 'Vacina amanhã',
         body: 'V10 do Thor',
         sound: 'default',
+        channelId: 'lembretes',
+        data: { notificacaoId: 'n1' },
+        categoryId: 'lembrete',
       },
     ]);
     expect((opcoes.headers as Record<string, string>).Authorization).toBe(

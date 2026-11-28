@@ -8,6 +8,13 @@ describe('IndicadoresService (UC-17, RN21)', () => {
     sub: 'e1',
     tipo: 'EMPRESA',
     empresaId: 'e1',
+    permissoes: ['relatorio:ler', 'financeiro:ler'],
+  } as UsuarioAutenticado;
+  /** Vê os relatórios, mas não o dinheiro. */
+  const gerente = {
+    ...dono,
+    sub: 'f1',
+    tipo: 'FUNCIONARIO',
     permissoes: ['relatorio:ler'],
   } as UsuarioAutenticado;
   const solicitacao = (status: string, servico: string) => ({
@@ -67,6 +74,12 @@ describe('IndicadoresService (UC-17, RN21)', () => {
         { servico: 'Consulta', quantidade: 1 },
       ],
     });
+    const semFinanceiro = await montar().consultar(gerente, 'e1', {
+      de: '2026-11-01',
+      ate: '2026-11-04',
+    });
+    expect(semFinanceiro.faturamento).toBeUndefined();
+    expect(semFinanceiro.atendimentos).toBe(3);
     expect(r.atendimentosPorDia).toEqual([
       { data: '2026-11-01', quantidade: 0 },
       { data: '2026-11-02', quantidade: 2 },

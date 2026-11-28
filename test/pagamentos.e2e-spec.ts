@@ -7,10 +7,9 @@ import {
   assinaturaWebhook,
   GATEWAY_PAGAMENTO,
 } from '../src/modulos/financeiro/dominio/pagamento';
-import {
-  CARTAO_RECUSADO,
-  GatewaySimulado,
-} from '../src/modulos/financeiro/infra/gateway-simulado';
+import type { GatewayRoteado } from '../src/modulos/financeiro/infra/gateway.provider';
+import { PagamentosService } from '../src/modulos/financeiro/aplicacao/pagamentos.service';
+import type { GatewaySimulado } from '../src/modulos/financeiro/infra/gateway-simulado';
 import { FilaEmailService } from '../src/modulos/notificacao/aplicacao/fila-email.service';
 import { criarAppTeste } from './utils/app';
 import { criarPrismaTeste, limparBanco } from './utils/banco';
@@ -21,14 +20,13 @@ interface Pagamento {
   codigoTransacao: string;
   status: string;
   valor: number;
-  qrCode?: string;
-  boleto?: { url: string; linhaDigitavel: string; vencimento: string };
-  motivoRecusa?: string;
+  metodo: string;
+  urlPagamento?: string;
 }
 
 const SEGREDO = 'segredo-webhook-teste';
 
-describe('UC-44 · Pagamento com webhook de confirmação (API)', () => {
+describe('UC-44 · Pagamento na página do Mercado Pago com webhook (API)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaClient;
   let gateway: GatewaySimulado;
@@ -70,7 +68,9 @@ describe('UC-44 · Pagamento com webhook de confirmação (API)', () => {
     await limparBanco(prisma);
     app = await criarAppTeste();
     await app.listen(0);
-    gateway = app.get(GATEWAY_PAGAMENTO);
+    gateway = app.get<GatewayRoteado>(GATEWAY_PAGAMENTO).simulado;
+    // A cobrança fica aberta até o tutor "pagar" na página simulada.
+    gateway.aprovarNaHora = false;
     jest
       .spyOn(app.get(FilaEmailService), 'enviar')
       .mockImplementation((tipo) => {
@@ -148,119 +148,95 @@ describe('UC-44 · Pagamento com webhook de confirmação (API)', () => {
     await prisma.$disconnect();
   });
 
-  it('CT-44-01: deve aceitar o PIX só depois da confirmação assinada do gateway', async () => {
-    const criado = await pagar({ agendamentoId: banho, metodo: 'PIX' }).expect(
-      201,
-    );
-    const pix = criado.body as Pagamento;
-    expect(pix).toMatchObject({ status: 'PENDENTE', valor: 60 });
-    expect(pix.qrCode).toContain('SIMULADO');
+  it('CT-44-01: deve abrir a página e aceitar só depois do aviso assinado do Mercado Pago', async () => {
+    const criado = await pagar({ agendamentoId: banho }).expect(201);
+    const cobranca = criado.body as Pagamento;
+    expect(cobranca).toMatchObject({
+      status: 'PENDENTE',
+      valor: 60,
+      metodo: 'MERCADO_PAGO',
+    });
+    expect(cobranca.urlPagamento).toContain('pagamento.simulado.invalid');
 
-    // Sem pagamento no banco, o webhook não muda nada (RN39).
-    await webhook(pix.codigoTransacao).expect(200);
+    // Abrir de novo reaproveita a mesma cobrança.
+    const deNovo = (await pagar({ agendamentoId: banho }).expect(201))
+      .body as Pagamento;
+    expect(deNovo.id).toBe(cobranca.id);
+
+    // O tutor paga na página; o aviso com assinatura errada é recusado.
+    const pago = gateway.pagar(cobranca.id)!;
+    await webhook(pago, 'segredo-errado').expect(401);
     expect(
-      (await prisma.pagamento.findUniqueOrThrow({ where: { id: pix.id } }))
+      (await prisma.pagamento.findUniqueOrThrow({ where: { id: cobranca.id } }))
         .status,
     ).toBe('PENDENTE');
-
-    await webhook(pix.codigoTransacao, 'segredo-errado').expect(401);
-
-    const avisoEmpresa = new Promise<Pagamento>((resolve) =>
+    const avisoEmpresa = new Promise((resolve) =>
       empresa.once('pagamento:atualizado', resolve),
     );
-    gateway.pagarPix(pix.codigoTransacao);
-    await webhook(pix.codigoTransacao).expect(200);
+    await webhook(pago).expect(200);
     await expect(avisoEmpresa).resolves.toMatchObject({
-      id: pix.id,
       status: 'ACEITO',
+      metodo: 'PIX',
     });
     const gravado = await prisma.pagamento.findUniqueOrThrow({
-      where: { id: pix.id },
+      where: { id: cobranca.id },
     });
-    expect(gravado.status).toBe('ACEITO');
+    expect(gravado).toMatchObject({
+      status: 'ACEITO',
+      metodo: 'PIX',
+      codigoTransacao: pago,
+    });
     expect(gravado.dataConfirmacao).not.toBeNull();
 
-    // Evento repetido: idempotente, sem novo e-mail.
-    await webhook(pix.codigoTransacao).expect(200);
+    // Aviso repetido: idempotente, sem novo e-mail; e não cobra duas vezes.
+    await webhook(pago).expect(200);
     expect(emails.filter((e) => e === 'PAGAMENTO_CONFIRMADO')).toHaveLength(1);
-
-    const repetido = await pagar({
-      agendamentoId: banho,
-      metodo: 'PIX',
-    }).expect(409);
+    const repetido = await pagar({ agendamentoId: banho }).expect(409);
     expect(repetido.body).toMatchObject({ codigo: 'PAGAMENTO_JA_REALIZADO' });
   });
 
-  it('CT-44-02: deve recusar o cartão com o motivo e deixar tentar com outro meio', async () => {
-    const recusado = await pagar({
-      agendamentoId: tosa,
-      metodo: 'CARTAO_CREDITO',
-      tokenCartao: CARTAO_RECUSADO,
-      bandeiraCartao: 'visa',
-    }).expect(201);
-    expect(recusado.body).toMatchObject({
-      status: 'RECUSADO',
-      motivoRecusa: 'Saldo ou limite insuficiente.',
-    });
-    const aprovado = await pagar({
-      agendamentoId: tosa,
-      metodo: 'CARTAO_CREDITO',
-      tokenCartao: 'cartao-teste-aprovado',
-      bandeiraCartao: 'master',
-      parcelas: 2,
-    }).expect(201);
-    expect(aprovado.body).toMatchObject({ status: 'ACEITO', valor: 80 });
-  });
-
-  it('deve emitir o boleto com o endereço, reaproveitá-lo e aceitar na compensação', async () => {
-    const semEndereco = await pagar({
-      agendamentoId: vacina,
-      metodo: 'BOLETO',
-    }).expect(422);
-    expect(semEndereco.body).toMatchObject({ codigo: 'DADOS_INVALIDOS' });
-
-    const criado = await pagar({
-      agendamentoId: vacina,
-      metodo: 'BOLETO',
-      endereco: {
-        cep: '01310100',
-        logradouro: 'Avenida Paulista',
-        numero: '1000',
-        bairro: 'Bela Vista',
-        cidade: 'São Paulo',
-        uf: 'SP',
-      },
-    }).expect(201);
-    const boleto = criado.body as Pagamento;
-    expect(boleto).toMatchObject({ status: 'PENDENTE', valor: 120 });
-    expect(boleto.boleto?.linhaDigitavel).toBeTruthy();
-
-    // O endereço ficou guardado e o boleto em aberto volta igual.
-    const deNovo = await pagar({
-      agendamentoId: vacina,
-      metodo: 'BOLETO',
-    }).expect(201);
-    expect(deNovo.body).toMatchObject({
-      id: boleto.id,
-      codigoTransacao: boleto.codigoTransacao,
-    });
-
-    gateway.pagarPix(boleto.codigoTransacao);
-    await webhook(boleto.codigoTransacao).expect(200);
+  it('CT-44-02: o cartão recusado na página deixa tentar de novo', async () => {
+    const primeira = (await pagar({ agendamentoId: tosa }).expect(201))
+      .body as Pagamento;
+    await webhook(gateway.pagar(primeira.id, 'RECUSADO')!).expect(200);
     expect(
-      (await prisma.pagamento.findUniqueOrThrow({ where: { id: boleto.id } }))
+      (await prisma.pagamento.findUniqueOrThrow({ where: { id: primeira.id } }))
+        .status,
+    ).toBe('RECUSADO');
+    const segunda = (await pagar({ agendamentoId: tosa }).expect(201))
+      .body as Pagamento;
+    expect(segunda.id).not.toBe(primeira.id);
+    await webhook(gateway.pagar(segunda.id)!).expect(200);
+    expect(
+      (await prisma.pagamento.findUniqueOrThrow({ where: { id: segunda.id } }))
         .status,
     ).toBe('ACEITO');
   });
 
-  it('deve recusar pedido sem dados do cartão, sem assinatura e de quem não é tutor', async () => {
-    await pagar({ agendamentoId: tosa, metodo: 'CARTAO_DEBITO' }).expect(422);
-    await pagar({ agendamentoId: banho, metodo: 'PIX' }, tokenEmpresa).expect(
-      403,
-    );
+  it('deve confirmar pela conferência de hora em hora quando o aviso se perde', async () => {
+    const cobranca = (await pagar({ agendamentoId: vacina }).expect(201))
+      .body as Pagamento;
+    gateway.pagar(cobranca.id);
+    // Passou o tempo de espera do webhook.
+    await prisma.pagamento.update({
+      where: { id: cobranca.id },
+      data: { dataHora: new Date(Date.now() - 20 * 60_000) },
+    });
+    expect(
+      await app.get(PagamentosService).reconciliar(),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      (await prisma.pagamento.findUniqueOrThrow({ where: { id: cobranca.id } }))
+        .status,
+    ).toBe('ACEITO');
+  });
+
+  it('deve recusar pedido sem o que pagar, de quem não é tutor e sem login', async () => {
+    await pagar({}).expect(422);
+    await pagar({ agendamentoId: banho }, tokenEmpresa).expect(403);
     await http()
-      .post('/v1/webhooks/pagamentos?data.id=1&type=payment')
-      .send({})
+      .post('/v1/pagamentos')
+      .send({ agendamentoId: banho })
       .expect(401);
   });
 });

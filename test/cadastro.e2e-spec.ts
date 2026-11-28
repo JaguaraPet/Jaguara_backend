@@ -164,6 +164,7 @@ describe('UC-01 e UC-32 · Cadastro com confirmação de e-mail (API)', () => {
       orderBy: { nome: 'asc' },
     });
     expect(perfis.map((p) => p.nome)).toEqual([
+      'Administrador',
       'Atendente',
       'Profissional',
       'Proprietário',

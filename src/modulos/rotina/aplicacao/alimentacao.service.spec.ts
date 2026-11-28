@@ -40,6 +40,11 @@ describe('AlimentacaoService (UC-08, RN12)', () => {
       prisma as unknown as PrismaService,
       {
         nivel: jest.fn().mockResolvedValue(nivel),
+        podeCuidar: jest
+          .fn()
+          .mockResolvedValue(
+            nivel === 'RESPONSAVEL_PRINCIPAL' || nivel === 'RESPONSAVEL',
+          ),
       } as unknown as PoliticaAcessoPet,
     );
     return { prisma, servico };

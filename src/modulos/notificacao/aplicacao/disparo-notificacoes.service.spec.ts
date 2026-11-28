@@ -52,6 +52,8 @@ describe('DisparoNotificacoesService (DS-06)', () => {
       'u1',
       'Hora do remédio de Thor',
       'Amoxicilina: 1 comprimido (Oral).',
+      // O id vai junto para o botão "Lembrar em 15 min" do aviso.
+      { notificacaoId: 'n1' },
     );
     expect(fila.enviar).toHaveBeenCalledWith(
       'NOTIFICACAO',

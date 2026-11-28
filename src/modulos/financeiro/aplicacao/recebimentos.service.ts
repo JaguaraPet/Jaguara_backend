@@ -8,7 +8,9 @@ import { Cifragem } from '../../../compartilhado/cripto/cifragem';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { taxaDaPlataforma, type Vendedor } from '../dominio/pagamento';
+import { GatewayAssinaturasMercadoPago } from '../infra/gateway-assinaturas';
 import { OAuthMercadoPago } from '../infra/oauth-mercado-pago';
+import { CredenciaisPagamentoService } from './credenciais-pagamento.service';
 
 const VALIDADE_ESTADO_MS = 15 * 60_000;
 const RENOVAR_ANTES_MS = 15 * 86_400_000;
@@ -21,35 +23,32 @@ const RENOVAR_ANTES_MS = 15 * 86_400_000;
 export class RecebimentosService {
   private readonly log = new Logger(RecebimentosService.name);
   private readonly cifragem: Cifragem;
-  private readonly oauth: OAuthMercadoPago | null;
   private readonly chave: string;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Ambiente, true>,
+    private readonly credenciais: CredenciaisPagamentoService,
   ) {
     this.chave = config.get('CHAVE_CRIPTOGRAFIA', { infer: true });
     this.cifragem = new Cifragem(this.chave);
-    const id = config.get('MP_CLIENT_ID', { infer: true });
-    const segredo = config.get('MP_CLIENT_SECRET', { infer: true });
-    const api = config.get('URL_API_PUBLICA', { infer: true });
-    this.oauth =
-      id && segredo && api
-        ? new OAuthMercadoPago(
-            id,
-            segredo,
-            `${api.replace(/\/$/, '')}/v1/recebimentos/mercado-pago/retorno`,
-          )
-        : null;
   }
 
-  /** Com o app de marketplace configurado, a empresa precisa conectar a conta para receber pelo app. */
-  get marketplaceAtivo(): boolean {
-    return this.oauth !== null;
+  /** O aplicativo do Mercado Pago do Jaguara, que as empresas autorizam (configurado na administração). */
+  private async oauth(): Promise<OAuthMercadoPago | null> {
+    const { clientId, clientSecret } = await this.credenciais.atual();
+    const api = this.config.get('URL_API_PUBLICA', { infer: true });
+    return clientId && clientSecret && api
+      ? new OAuthMercadoPago(
+          clientId,
+          clientSecret,
+          `${api.replace(/\/$/, '')}/v1/recebimentos/mercado-pago/retorno`,
+        )
+      : null;
   }
 
-  private get percentual(): number {
-    return this.config.get('MP_TAXA_PLATAFORMA', { infer: true });
+  private async percentual(): Promise<number> {
+    return (await this.credenciais.atual()).taxaPlataforma;
   }
 
   async situacao(usuario: UsuarioAutenticado, empresaId: string) {
@@ -58,25 +57,35 @@ export class RecebimentosService {
       where: { empresaId },
       select: { contaGatewayId: true, conectadaEm: true },
     });
+    const simulado = await this.credenciais.simulado();
     return {
-      disponivel: this.marketplaceAtivo,
+      disponivel: simulado || (await this.oauth()) !== null,
+      simulado,
       conectada: !!conta,
       contaGatewayId: conta?.contaGatewayId,
       conectadaEm: conta?.conectadaEm.toISOString(),
-      taxaPercentual: this.percentual,
+      taxaPercentual: await this.percentual(),
+      planosAutomaticos: await this.prisma.assinaturaCliente.count({
+        where: {
+          gatewayId: { not: null },
+          plano: { empresaId },
+          status: { not: 'CANCELADA' },
+        },
+      }),
     };
   }
 
-  conectar(usuario: UsuarioAutenticado, empresaId: string) {
+  async conectar(usuario: UsuarioAutenticado, empresaId: string) {
     garantirMesmaEmpresa(usuario, empresaId);
-    if (!this.oauth) {
+    const oauth = await this.oauth();
+    if (!oauth) {
       throw Erros.conflito(
         'RECEBIMENTO_INDISPONIVEL',
         'O recebimento direto ainda não está disponível neste ambiente.',
       );
     }
     return {
-      urlAutorizacao: this.oauth.enderecoDeAutorizacao(this.estado(empresaId)),
+      urlAutorizacao: oauth.enderecoDeAutorizacao(this.estado(empresaId)),
     };
   }
 
@@ -88,11 +97,12 @@ export class RecebimentosService {
       .trim()
       .replace(/\/$/, '');
     const empresaId = estado ? this.conferirEstado(estado) : null;
-    if (!this.oauth || !codigo || !empresaId) {
+    const oauth = await this.oauth();
+    if (!oauth || !codigo || !empresaId) {
       return `${web}/pagamentos?recebimento=erro`;
     }
     try {
-      const c = await this.oauth.trocarCodigo(codigo);
+      const c = await oauth.trocarCodigo(codigo);
       const dados = {
         contaGatewayId: c.contaId,
         tokenCifrado: this.cifragem.cifrar(c.tokenAcesso),
@@ -101,6 +111,16 @@ export class RecebimentosService {
           : null,
         expiraEm: c.expiraEm,
       };
+      // Trocou de conta: as cobranças automáticas dos planos ficavam na conta antiga.
+      const anterior = await this.prisma.contaRecebimento.findUnique({
+        where: { empresaId },
+      });
+      if (anterior && anterior.contaGatewayId !== c.contaId) {
+        await this.desfazerPlanosAutomaticos(
+          empresaId,
+          this.cifragem.decifrar(anterior.tokenCifrado),
+        );
+      }
       await this.prisma.contaRecebimento.upsert({
         where: { empresaId },
         create: { empresaId, ...dados },
@@ -115,33 +135,86 @@ export class RecebimentosService {
 
   async desconectar(usuario: UsuarioAutenticado, empresaId: string) {
     garantirMesmaEmpresa(usuario, empresaId);
+    const conta = await this.prisma.contaRecebimento.findUnique({
+      where: { empresaId },
+    });
+    if (conta) {
+      await this.desfazerPlanosAutomaticos(
+        empresaId,
+        this.cifragem.decifrar(conta.tokenCifrado),
+      );
+    }
     await this.prisma.contaRecebimento.deleteMany({ where: { empresaId } });
   }
 
   /**
+   * Conta trocada ou desconectada: as cobranças automáticas dos planos são canceladas na conta
+   * antiga e os planos passam a ser pagos mês a mês (o mês já pago continua valendo).
+   */
+  private async desfazerPlanosAutomaticos(
+    empresaId: string,
+    tokenAntigo: string,
+  ) {
+    const automaticas = await this.prisma.assinaturaCliente.findMany({
+      where: { gatewayId: { not: null }, plano: { empresaId } },
+      select: { id: true, gatewayId: true, status: true },
+    });
+    const antigo = new GatewayAssinaturasMercadoPago(tokenAntigo);
+    for (const a of automaticas) {
+      await antigo.cancelar(a.gatewayId!).catch((erro: unknown) => {
+        this.log.warn(
+          `Plano ${a.id} não cancelado na conta antiga: ${String(erro)}`,
+        );
+      });
+      await this.prisma.assinaturaCliente.update({
+        where: { id: a.id },
+        // Nunca autorizada (pendente): vira mensalidade a pagar no app ou no local.
+        data: { gatewayId: null, urlAutorizacao: null },
+      });
+    }
+  }
+
+  /**
    * Para cobrar o serviço de uma empresa: a conta dela (renovando o token perto de vencer) e a
-   * taxa. Sem marketplace configurado, null (a cobrança segue na conta da plataforma).
+   * taxa. O dinheiro de uma empresa nunca cai na conta do Jaguara: sem a conta dela conectada,
+   * o tutor paga no local. No modo simulado, null (aprovado na hora, sem dinheiro real).
    */
   async vendedor(empresaId: string, valor: number): Promise<Vendedor | null> {
-    if (!this.oauth) return null;
+    if (await this.credenciais.simulado()) return null;
     const conta = await this.prisma.contaRecebimento.findUnique({
       where: { empresaId },
     });
     if (!conta) {
       throw Erros.conflito(
         'EMPRESA_SEM_RECEBIMENTO',
-        'Esta empresa ainda não recebe pelo app. Combine o pagamento direto com ela.',
+        'Esta empresa ainda não recebe pelo app. Pague no local.',
       );
     }
     return {
       token: await this.tokenValido(conta),
-      taxa: taxaDaPlataforma(valor, this.percentual),
+      taxa: taxaDaPlataforma(valor, await this.percentual()),
     };
+  }
+
+  /** O tutor pode pagar esta empresa pelo app? (simulado, ou conta dela conectada) */
+  async recebePeloApp(empresaId: string): Promise<boolean> {
+    if (await this.credenciais.simulado()) return true;
+    return (
+      (await this.prisma.contaRecebimento.count({ where: { empresaId } })) > 0
+    );
+  }
+
+  /** Token da empresa dona de uma conta do Mercado Pago (o aviso do webhook traz o user_id). */
+  async tokenDaConta(contaGatewayId: string): Promise<string | undefined> {
+    const conta = await this.prisma.contaRecebimento.findFirst({
+      where: { contaGatewayId },
+    });
+    return conta ? this.tokenValido(conta) : undefined;
   }
 
   /** Token da empresa para consultar a ordem dela; null se ela não estiver conectada. */
   async tokenDaEmpresa(empresaId: string): Promise<string | undefined> {
-    if (!this.oauth) return undefined;
+    if (await this.credenciais.simulado()) return undefined;
     const conta = await this.prisma.contaRecebimento.findUnique({
       where: { empresaId },
     });
@@ -155,15 +228,16 @@ export class RecebimentosService {
     expiraEm: Date;
   }): Promise<string> {
     const atual = this.cifragem.decifrar(conta.tokenCifrado);
+    const oauth = await this.oauth();
     if (
-      !this.oauth ||
+      !oauth ||
       !conta.renovacaoCifrada ||
       conta.expiraEm.getTime() - Date.now() > RENOVAR_ANTES_MS
     ) {
       return atual;
     }
     try {
-      const nova = await this.oauth.renovar(
+      const nova = await oauth.renovar(
         this.cifragem.decifrar(conta.renovacaoCifrada),
       );
       await this.prisma.contaRecebimento.update({

@@ -9,7 +9,14 @@ const empresa: UsuarioAutenticado = {
   tipo: 'EMPRESA',
   perfil: 'Empresa',
   empresaId: 'e1',
-  permissoes: [],
+  permissoes: ['financeiro:configurar'],
+};
+/** Funcionário da recepção: edita o serviço, mas não mexe no preço. */
+const recepcao: UsuarioAutenticado = {
+  ...empresa,
+  sub: 'f1',
+  tipo: 'FUNCIONARIO',
+  permissoes: ['servico:editar'],
 };
 const tutor: UsuarioAutenticado = {
   ...empresa,
@@ -130,9 +137,11 @@ describe('CatalogoService', () => {
 
   it('deve criar e alterar serviços só da própria empresa', async () => {
     await servico.criarServico(empresa, 'e1', entrada);
-    expect(prisma.servico.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ nome: 'Banho', ativo: true }) as object,
-    });
+    expect(prisma.servico.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ nome: 'Banho', ativo: true }) as object,
+      }),
+    );
     expect(await codigo(servico.criarServico(empresa, 'e2', entrada))).toBe(
       'SEM_PERMISSAO',
     );
@@ -149,6 +158,21 @@ describe('CatalogoService', () => {
     expect(await codigo(servico.alterarServico(empresa, 's1', entrada))).toBe(
       'NAO_ENCONTRADO',
     );
+  });
+
+  it('não deve deixar quem não tem financeiro:configurar definir ou mudar preço', async () => {
+    expect(await codigo(servico.criarServico(recepcao, 'e1', entrada))).toBe(
+      'SEM_PERMISSAO',
+    );
+    // Mesmo preço: pode alterar o resto (nome, descrição, duração).
+    const mesmoPreco = { ...entrada, preco: 60, descricao: 'Banho completo' };
+    prisma.servico.findUnique.mockResolvedValue(servicoBanco);
+    await servico.alterarServico(recepcao, 's1', mesmoPreco);
+    expect(
+      await codigo(
+        servico.alterarServico(recepcao, 's1', { ...entrada, preco: 99 }),
+      ),
+    ).toBe('SEM_PERMISSAO');
   });
 
   it('deve gerenciar recursos só da própria empresa', async () => {

@@ -3,11 +3,15 @@ import { Logger } from '@nestjs/common';
 /** Porta do serviço de push (DS-06, PushAdapter). */
 export interface EnvioPush {
   readonly nome: string;
-  /** Lança erro quando o serviço de push recusa ou não responde. */
+  /**
+   * Lança erro quando o serviço de push recusa ou não responde. Com `notificacaoId`, o aviso
+   * chega com o botão "Lembrar em 15 min".
+   */
   enviar(
     destinatarioId: string,
     titulo: string,
     mensagem: string,
+    extra?: { notificacaoId?: string },
   ): Promise<void>;
 }
 

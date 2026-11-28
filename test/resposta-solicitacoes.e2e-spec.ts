@@ -20,6 +20,7 @@ describe('UC-41 · Aceite e recusa de solicitações (API)', () => {
   let profissionalId: string;
   let primeira: string;
   let segunda: string;
+  let pedir: (horas: number) => Promise<string>;
   const emails: { tipo: string; dados: unknown }[] = [];
 
   const http = () => request(app.getHttpServer());
@@ -55,7 +56,7 @@ describe('UC-41 · Aceite e recusa de solicitações (API)', () => {
         ativo: true,
       },
     });
-    const pedir = async (horas: number) =>
+    pedir = async (horas: number) =>
       (
         await prisma.solicitacaoServico.create({
           data: {
@@ -123,6 +124,53 @@ describe('UC-41 · Aceite e recusa de solicitações (API)', () => {
       http().post(`/v1/solicitacoes/${primeira}/aceite`).send({}),
     ).expect(409);
     expect(repetida.body).toMatchObject({ codigo: 'SOLICITACAO_RESPONDIDA' });
+  });
+
+  it('deve aceitar em outro horário quando o pet já tem agendamento no horário pedido', async () => {
+    // Mesmo pet, mesmo horário do pedido já aceito: no horário pedido não cabe.
+    const terceira = await pedir(48);
+    const conflito = await como(
+      http().post(`/v1/solicitacoes/${terceira}/aceite`).send({}),
+    ).expect(409);
+    expect(conflito.body).toMatchObject({ codigo: 'RN14_CONFLITO_PET' });
+
+    const pedido = await prisma.solicitacaoServico.findUniqueOrThrow({
+      where: { id: terceira },
+    });
+    const outro = new Date(pedido.dataHoraDesejada.getTime() + 2 * 3_600_000);
+    const resposta = await como(
+      http()
+        .post(`/v1/solicitacoes/${terceira}/aceite`)
+        .send({ dataHora: outro.toISOString() }),
+    ).expect(200);
+    expect(resposta.body).toMatchObject({
+      status: 'AGENDADO',
+      dataHoraInicio: outro.toISOString(),
+    });
+    // Espera o tutor aceitar o novo horário no app, como numa remarcação.
+    const agendamento = await prisma.agendamento.findFirstOrThrow({
+      where: { solicitacaoId: terceira },
+    });
+    expect(agendamento.remarcadoDe?.toISOString()).toBe(
+      pedido.dataHoraDesejada.toISOString(),
+    );
+    expect(emails).toContainEqual(
+      expect.objectContaining({
+        tipo: 'SOLICITACAO_RESPONDIDA',
+        dados: expect.objectContaining({
+          aceita: true,
+          novaDataHora: expect.any(String) as unknown,
+        }) as unknown,
+      }),
+    );
+
+    // Horário que já passou não vale.
+    const quarta = await pedir(96);
+    await como(
+      http()
+        .post(`/v1/solicitacoes/${quarta}/aceite`)
+        .send({ dataHora: new Date(Date.now() - 3_600_000).toISOString() }),
+    ).expect(422);
   });
 
   it('CT-41-02: deve exigir o motivo da recusa', async () => {

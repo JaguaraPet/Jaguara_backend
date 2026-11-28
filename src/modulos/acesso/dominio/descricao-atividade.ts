@@ -36,6 +36,9 @@ const OBJETOS: Record<string, string> = {
   plano: 'o plano',
   recebimentos: 'o recebimento pelo Mercado Pago',
   campanhas: 'uma campanha',
+  estoque: 'o estoque de um produto',
+  produtos: 'um produto',
+  turma: 'a turma de um pet',
 };
 
 const VERBOS_DA_ROTA: Record<string, string> = {

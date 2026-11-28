@@ -8,6 +8,7 @@ export type TipoRotina =
   | 'ESCOVACAO'
   | 'AREIA'
   | 'ALIMENTACAO'
+  | 'PESAGEM'
   | 'OUTRO';
 
 export type FrequenciaRotina =
@@ -141,5 +142,12 @@ export const MODELOS_ROTINA: ModeloRotina[] = [
     frequencia: 'DIARIA',
     horarios: ['08:00'],
     descricao: 'Todo dia, no horário que você escolher.',
+  },
+  {
+    tipo: 'PESAGEM',
+    titulo: 'Pesar o pet',
+    frequencia: 'MENSAL',
+    horarios: ['09:00'],
+    descricao: 'Uma vez por mês, para a curva de peso ficar em dia.',
   },
 ];

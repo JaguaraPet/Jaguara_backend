@@ -1,3 +1,12 @@
+import { CredenciaisPagamentoService } from './aplicacao/credenciais-pagamento.service';
+import { ConfiguracaoPagamentoService } from './aplicacao/configuracao-pagamento.service';
+import { FinanceiroAdminService } from './aplicacao/financeiro-admin.service';
+import { FinanceiroAdminController } from './http/financeiro-admin.controller';
+import { ConfiguracaoPagamentoController } from './http/configuracao-pagamento.controller';
+import { PlanosClienteService } from './aplicacao/planos-cliente.service';
+import { PlanosClienteController } from './http/planos-cliente.controller';
+import { ContasController } from './http/contas.controller';
+import { ContasService } from './aplicacao/contas.service';
 import { Module } from '@nestjs/common';
 import { ComunicacaoModule } from '../comunicacao/comunicacao.module';
 import { NotificacaoModule } from '../notificacao/notificacao.module';
@@ -28,9 +37,14 @@ import { RecebimentosController } from './http/recebimentos.controller';
     RelatoriosController,
     ConsultaPagamentosController,
     PlanosEmpresaController,
+    PlanosClienteController,
+    FinanceiroAdminController,
+    ConfiguracaoPagamentoController,
     RecebimentosController,
+    ContasController,
   ],
   providers: [
+    ContasService,
     PagamentosService,
     AssinaturasService,
     DespesasService,
@@ -39,8 +53,12 @@ import { RecebimentosController } from './http/recebimentos.controller';
     provedorGateway,
     provedorGatewayAssinaturas,
     PlanosEmpresaService,
+    PlanosClienteService,
+    CredenciaisPagamentoService,
+    ConfiguracaoPagamentoService,
+    FinanceiroAdminService,
     RecebimentosService,
   ],
-  exports: [PagamentosService],
+  exports: [PagamentosService, ContasService],
 })
 export class FinanceiroModule {}

@@ -35,6 +35,11 @@ export interface EmpresaPublica {
   horarioFuncionamento?: string;
   formasPagamento?: string[];
   politicaCancelamento?: string;
+  /** Produtos: a própria loja entrega, com estas regras. */
+  fazEntrega?: boolean;
+  regrasEntrega?: string;
+  /** Pede o pagamento pelo app antes do horário. */
+  pagamentoAntecipado?: boolean;
   /** Distância até o tutor, quando a busca é por perto. */
   distanciaKm?: number;
   notaMedia?: number;
@@ -270,9 +275,15 @@ export class EmpresasPublicasService {
     horarioFuncionamento: string | null;
     formasPagamento: string[];
     politicaCancelamento: string | null;
+    fazEntrega?: boolean;
+    regrasEntrega?: string | null;
+    pagamentoAntecipado?: boolean;
     servico: { categoria: CategoriaServico; preco: { toNumber(): number } }[];
   }): EmpresaPublica {
-    const precos = e.servico.map((s) => s.preco.toNumber());
+    // Serviço gratuito (adaptação, avaliação) não conta: "a partir de R$ 0" não diz nada.
+    const precos = e.servico
+      .map((s) => s.preco.toNumber())
+      .filter((p) => p > 0);
     return {
       id: e.id,
       nomeFantasia: e.nomeFantasia,
@@ -289,6 +300,9 @@ export class EmpresasPublicasService {
       horarioFuncionamento: e.horarioFuncionamento ?? undefined,
       formasPagamento: e.formasPagamento,
       politicaCancelamento: e.politicaCancelamento ?? undefined,
+      fazEntrega: e.fazEntrega ?? false,
+      regrasEntrega: e.regrasEntrega ?? undefined,
+      pagamentoAntecipado: e.pagamentoAntecipado ?? false,
       totalAvaliacoes: 0,
       precoAPartirDe: precos.length ? Math.min(...precos) : undefined,
     };

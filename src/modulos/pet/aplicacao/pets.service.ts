@@ -1,3 +1,4 @@
+import { hojeBrasilia } from '../../notificacao/dominio/lembretes';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
@@ -26,7 +27,7 @@ export interface PetEntrada {
   castrado: boolean;
 }
 
-export type StatusPet = 'ATIVO' | 'ARQUIVADO' | 'FALECIDO';
+export type StatusPet = 'ATIVO' | 'ARQUIVADO';
 
 export interface Pet extends PetEntrada {
   id: string;
@@ -35,6 +36,8 @@ export interface Pet extends PetEntrada {
   idade?: number;
   status: StatusPet;
   fotoUrl?: string;
+  /** Só para o pet sitter no período: até quando cuida e o que vê além de rotinas e remédios. */
+  cuidado?: { fim: string; escopos: string[] };
 }
 
 const incluirRaca = { raca: { include: { especie: true } } } as const;
@@ -106,15 +109,20 @@ export class PetsService {
       },
       include: incluirRaca,
     });
+    if (dados.pesoKg) await this.pesoNaCurva(pet.id, dados.pesoKg, usuario);
     return this.resposta(pet);
   }
 
   async consultar(usuario: UsuarioAutenticado, petId: string): Promise<Pet> {
     const pet = await this.buscar(petId);
-    if ((await this.politica.nivel(usuario, petId)) === 'NENHUM') {
+    const nivel = await this.politica.nivel(usuario, petId);
+    if (nivel === 'NENHUM') {
       throw Erros.semPermissao('Você não tem acesso a este pet.');
     }
-    return this.resposta(pet);
+    // Pet sitter no período: o app mostra só o que ele pode ver e fazer.
+    const cuidado =
+      nivel === 'CUIDADOR' ? await this.politica.cuidado(usuario, petId) : null;
+    return { ...this.resposta(pet), ...(cuidado ? { cuidado } : {}) };
   }
 
   /** Responsáveis editam; a empresa edita só pet de cliente sem conta dela (ADR-010, RN30). */
@@ -153,6 +161,8 @@ export class PetsService {
       data: this.dados(dados, raca.outra),
       include: incluirRaca,
     });
+    if (dados.pesoKg && dados.pesoKg !== atual.pesoKg?.toNumber())
+      await this.pesoNaCurva(petId, dados.pesoKg, usuario);
     return this.resposta(pet);
   }
 
@@ -165,7 +175,7 @@ export class PetsService {
     });
   }
 
-  /** Desfaz o arquivamento: o pet volta para a lista de ativos. Pet falecido não volta. */
+  /** Desfaz o arquivamento: o pet volta para a lista de ativos. */
   async desarquivar(usuario: UsuarioAutenticado, petId: string): Promise<void> {
     const pet = await this.buscar(petId);
     await this.garantirPrincipal(usuario, petId);
@@ -285,6 +295,21 @@ export class PetsService {
         'Este microchip já está cadastrado em outro pet.',
       );
     }
+  }
+
+  /** O peso mudado no cadastro entra na curva de peso, no dia de hoje. */
+  private async pesoNaCurva(
+    petId: string,
+    pesoKg: number,
+    usuario: UsuarioAutenticado,
+  ) {
+    const data = new Date(`${hojeBrasilia()}T00:00:00Z`);
+    const tutorId = usuario.tipo === 'TUTOR' ? usuario.sub : null;
+    await this.prisma.registroPeso.upsert({
+      where: { petId_data: { petId, data } },
+      create: { petId, data, pesoKg, tutorId },
+      update: { pesoKg, tutorId },
+    });
   }
 
   private dados(d: PetEntrada, racaOutra: boolean) {

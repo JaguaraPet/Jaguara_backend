@@ -41,10 +41,19 @@ export const ANTECEDENCIA_PADRAO: Record<TipoEvento, number> = {
 /** Antecedência máxima: uma semana. */
 export const ANTECEDENCIA_MAXIMA = 7 * 24 * 60;
 
+/** Quantos avisos antes de cada compromisso a pessoa pode pedir (ex.: 1 dia, 1 h e na hora). */
+export const MAXIMO_ANTECEDENCIAS = 5;
+
+/** Adiar um lembrete recebido ("lembrar daqui a 15 min"): de 5 minutos a 1 dia. */
+export const ADIAMENTO_MINIMO = 5;
+export const ADIAMENTO_MAXIMO = 24 * 60;
+
 export interface Configuracao {
   tipoEvento: TipoEvento;
-  canal: Canal;
-  antecedenciaMinutos: number;
+  /** Por onde avisar: no celular, por e-mail ou pelos dois. */
+  canais: Canal[];
+  /** Quanto antes avisar, em minutos; um aviso para cada (ex.: [1440, 60, 0]). */
+  antecedencias: number[];
   ativa: boolean;
 }
 
@@ -53,30 +62,41 @@ export function configuracaoEfetiva(
   tipo: TipoEvento,
   doUsuario?: Configuracao,
 ): Configuracao {
-  return (
-    doUsuario ?? {
-      tipoEvento: tipo,
-      canal: 'PUSH',
-      antecedenciaMinutos: ANTECEDENCIA_PADRAO[tipo],
-      ativa: true,
-    }
-  );
+  if (doUsuario) {
+    return {
+      ...doUsuario,
+      canais: doUsuario.canais.length ? doUsuario.canais : ['PUSH'],
+      antecedencias: doUsuario.antecedencias.length
+        ? doUsuario.antecedencias
+        : [ANTECEDENCIA_PADRAO[tipo]],
+    };
+  }
+  return {
+    tipoEvento: tipo,
+    canais: ['PUSH'],
+    antecedencias: [ANTECEDENCIA_PADRAO[tipo]],
+    ativa: true,
+  };
+}
+
+/** Antecedências sem repetição, da maior para a menor (o aviso mais cedo primeiro). */
+export function normalizarAntecedencias(lista: number[]): number[] {
+  return [...new Set(lista.map((m) => Math.round(m)))].sort((a, b) => b - a);
 }
 
 /**
- * CT-31-01: a notificação sai na data de referência menos a antecedência do usuário. Nada é
- * agendado se a configuração está desligada ou se o horário já passou.
+ * CT-31-01: um aviso para cada antecedência escolhida, na data de referência menos a antecedência.
+ * Nada é agendado se a configuração está desligada; avisos cujo horário já passou ficam de fora.
  */
 export function programar(
   referencia: Date,
-  configuracao: Configuracao,
+  configuracao: Pick<Configuracao, 'antecedencias' | 'ativa'>,
   agora: Date,
-): Date | null {
-  if (!configuracao.ativa) return null;
-  const quando = new Date(
-    referencia.getTime() - configuracao.antecedenciaMinutos * 60_000,
-  );
-  return quando > agora ? quando : null;
+): Date[] {
+  if (!configuracao.ativa) return [];
+  return normalizarAntecedencias(configuracao.antecedencias)
+    .map((m) => new Date(referencia.getTime() - m * 60_000))
+    .filter((quando) => quando > agora);
 }
 
 export const MAXIMO_TENTATIVAS = 5;

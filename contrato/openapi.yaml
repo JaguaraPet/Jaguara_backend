@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Jaguara API
-  version: 1.79.0
+  version: 1.83.0
   summary: API REST da plataforma Jaguara (tutores e empresas Enterprise).
   description: |
     Contrato da API do Jaguara (tarefa JAG-68). Os recursos seguem o modelo de classes
@@ -36,6 +36,8 @@ tags:
   - name: Catálogo e agenda
   - name: Solicitações e agendamentos
   - name: Atendimentos
+  - name: Estadias
+  - name: Produtos e pedidos
   - name: Empresa
   - name: Comunicação
   - name: Privacidade
@@ -400,7 +402,7 @@ paths:
     delete:
       tags: [Pets]
       summary: Desarquivar pet
-      description: Só o responsável principal. O pet arquivado volta para a lista de ativos; pet falecido não volta.
+      description: Só o responsável principal. O pet arquivado volta para a lista de ativos.
       responses:
         '204': { description: Pet de volta à lista de ativos. }
         '403': { $ref: '#/components/responses/SemPermissao' }
@@ -411,17 +413,105 @@ paths:
       summary: Arquivar pet
       responses:
         '204': { description: "Pet arquivado." }
-  /pets/{petId}/falecimento:
+  /pets/{petId}/cuidadores:
     parameters:
       - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Pets]
+      summary: Pet sitters do pet (convites e cuidados)
+      responses:
+        '200':
+          description: Do mais recente ao mais antigo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Cuidado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
     post:
       tags: [Pets]
-      summary: Registrar o falecimento do pet (UC-15)
-      description: Só o responsável principal. O pet fica FALECIDO, os remédios em uso terminam e os lembretes pendentes do pet são cancelados.
+      summary: Chamar um pet sitter por um período
+      description: >-
+        Só o responsável principal. O pet sitter precisa ter conta de tutor no Jaguara e aceitar.
+        No período aceito, ele marca rotinas e doses e, conforme `escopos`, registra refeição e
+        peso e vê a saúde e os documentos; não edita o pet, não compartilha nem mexe nos
+        responsáveis. Período de até 60 dias, a partir de hoje.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, inicio, fim, escopos]
+              properties:
+                email: { type: string, format: email }
+                inicio: { type: string, format: date }
+                fim: { type: string, format: date }
+                escopos: { type: array, items: { type: string, enum: [ALIMENTACAO, PESO, SAUDE, DOCUMENTOS] } }
       responses:
-        '204': { description: Falecimento registrado e auditado. }
+        '201':
+          description: Convite criado; o pet sitter é avisado no app e por e-mail.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cuidado' }
         '403': { $ref: '#/components/responses/SemPermissao' }
         '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/cuidadores/{cuidadoId}:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+      - in: path
+        name: cuidadoId
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Pets]
+      summary: Encerrar o cuidado (ou cancelar o convite)
+      description: O pet sitter perde o acesso na hora e é avisado.
+      responses:
+        '204': { description: Encerrado. }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /cuidados:
+    get:
+      tags: [Pets]
+      summary: Convites e cuidados de quem é pet sitter
+      description: Pendentes e aceitos que ainda não terminaram.
+      responses:
+        '200':
+          description: Do mais próximo ao mais distante.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Cuidado' }
+  /cuidados/{cuidadoId}/resposta:
+    parameters:
+      - in: path
+        name: cuidadoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Pets]
+      summary: Aceitar ou recusar o convite de pet sitter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aceitar]
+              properties:
+                aceitar: { type: boolean }
+      responses:
+        '201':
+          description: Resposta registrada; quem convidou é avisado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cuidado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
   /pets/{petId}/responsaveis:
     parameters:
       - $ref: '#/components/parameters/PetId'
@@ -576,7 +666,8 @@ paths:
                   escopos: { type: array, items: { type: string } }
                   secoes:
                     type: array
-                    items: { type: string, enum: [vacinas, exames, medicamentos, alergias] }
+                    items: { type: string, enum: [vacinas, exames, medicamentos, alergias, rotinas, alimentacao, peso] }
+                  recado: { type: string, description: "Recado do tutor para quem cuida." }
                   dataExpiracao: { type: string, format: date-time }
         '410': { $ref: '#/components/responses/Expirado' }
   /compartilhados/{token}/{secao}:
@@ -588,7 +679,7 @@ paths:
       - in: path
         name: secao
         required: true
-        schema: { type: string, enum: [vacinas, exames, medicamentos, alergias] }
+        schema: { type: string, enum: [vacinas, exames, medicamentos, alergias, rotinas, alimentacao, peso] }
     get:
       tags: [Pets]
       summary: Ver uma seção do perfil compartilhado (UC-11)
@@ -598,7 +689,7 @@ paths:
           description: Registros da seção, só se o escopo foi compartilhado (CT-11-02).
           content:
             application/json:
-              schema: { type: array, items: { type: object } }
+              schema: { type: array, items: { $ref: '#/components/schemas/ItemCompartilhado' } }
         '403': { $ref: '#/components/responses/SemPermissao' }
         '404': { $ref: '#/components/responses/NaoEncontrado' }
         '410': { $ref: '#/components/responses/Expirado' }
@@ -806,7 +897,7 @@ paths:
     put:
       tags: [Rotina]
       summary: Definir quem cuida do pet hoje
-      description: Sem tutorId, o próprio tutor fica com o dia. Só entre os responsáveis ativos do pet.
+      description: Sem tutorId, o próprio tutor fica com o dia. Só entre os responsáveis ativos do pet. Quem recebe o dia de outra pessoa é avisado.
       requestBody:
         content:
           application/json:
@@ -820,6 +911,37 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CuidadorHoje' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/tarefas-do-dia:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    put:
+      tags: [Rotina]
+      summary: Definir quem da família faz uma tarefa de hoje
+      description: >-
+        Por exemplo, o passeio das 19h fica com o Pedro. Sem tutorId, fica com quem pediu; com
+        limpar, volta a ser de quem cuida do dia. Quem foi escolhido recebe um aviso.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chave]
+              properties:
+                chave: { type: string, maxLength: 120, description: "A chave do item do dia (ItemDoDia.chave)." }
+                tutorId: { type: string, format: uuid }
+                limpar: { type: boolean }
+      responses:
+        '200':
+          description: Quem faz a tarefa (null depois de limpar).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CuidadorHoje'
+                  - type: 'null'
         '403': { $ref: '#/components/responses/SemPermissao' }
         '422': { $ref: '#/components/responses/Validacao' }
   /pets/{petId}/rotinas:
@@ -1507,6 +1629,371 @@ paths:
                   - $ref: '#/components/schemas/ResumoAlimentar'
         '404': { $ref: '#/components/responses/NaoEncontrado' }
         '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/resumo-consulta:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Saúde]
+      summary: Resumo para levar ao veterinário
+      description: >-
+        O que a família tem do pet numa resposta só: peso atual e o de cerca de um mês antes,
+        alergias, remédios em uso, a última dose de cada vacina com a próxima, exames dos últimos
+        6 meses, sintomas dos últimos 30 dias, alimentação (meta e média de 7 dias) e, para fêmeas
+        não castradas, o cio. Só leitura.
+      responses:
+        '200':
+          description: Resumo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResumoConsulta' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pets/{petId}/cios:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Saúde]
+      summary: Cio da fêmea, com a média dos ciclos
+      description: >-
+        Os ciclos registrados (do mais recente ao mais antigo) e a conta da média: duração,
+        intervalo e a data a que a média leva. Não é orientação médica.
+      responses:
+        '200':
+          description: Ciclos e resumo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ciclos, resumo]
+                properties:
+                  ciclos:
+                    type: array
+                    items: { $ref: '#/components/schemas/CicloDoCio' }
+                  resumo: { $ref: '#/components/schemas/ResumoDoCio' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Saúde]
+      summary: Registrar um cio
+      description: >-
+        Só para fêmeas não castradas. Sem `fim`, o cio fica em andamento (só um por vez). As
+        datas não podem ser futuras nem encostar em outro ciclo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio]
+              properties:
+                inicio: { type: string, format: date }
+                fim: { type: string, format: date }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Cio registrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CicloDoCio' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/cios/{cicloId}:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+      - in: path
+        name: cicloId
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Saúde]
+      summary: Marcar o fim ou corrigir um cio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inicio: { type: string, format: date }
+                fim: { type: [string, 'null'], format: date, description: "null reabre o ciclo." }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Cio alterado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CicloDoCio' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+    delete:
+      tags: [Saúde]
+      summary: Excluir um registro do cio
+      responses:
+        '204': { description: Registro excluído. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pets/{petId}/sintomas:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Saúde]
+      summary: Diário de sintomas
+      description: >-
+        Os sintomas que a família anotou (vômito, coceira...), do mais recente ao mais antigo. O
+        app não diagnostica: o diário serve para mostrar ao veterinário.
+      parameters:
+        - in: query
+          name: dias
+          description: Quantos dias para trás (padrão 90, até 366).
+          schema: { type: integer, minimum: 1, maximum: 366 }
+      responses:
+        '200':
+          description: Sintomas do período.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sintoma' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Saúde]
+      summary: Anotar um sintoma
+      description: >-
+        Com `foto`, a resposta traz `urlEnvio` para o app enviar a imagem com PUT direto ao
+        armazenamento (JPG, PNG, WEBP ou HEIC, até 8 MB).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, intensidade]
+              properties:
+                tipo: { $ref: '#/components/schemas/TipoSintoma' }
+                intensidade: { type: string, enum: [LEVE, MODERADA, FORTE] }
+                dataHora: { type: string, format: date-time, description: "Padrão: agora; até 1 ano antes." }
+                descricao: { type: string, maxLength: 500, description: "Obrigatória no tipo OUTRO." }
+                foto:
+                  type: object
+                  required: [nomeArquivo, tamanhoBytes]
+                  properties:
+                    nomeArquivo: { type: string, maxLength: 255 }
+                    tamanhoBytes: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Sintoma anotado.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Sintoma'
+                  - type: object
+                    properties:
+                      urlEnvio: { type: string, format: uri, description: "URL para enviar a foto (5 minutos)." }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/sintomas/{sintomaId}:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+      - in: path
+        name: sintomaId
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Saúde]
+      summary: Excluir um sintoma anotado
+      responses:
+        '204': { description: Sintoma excluído. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pets/{petId}/racao:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Rotina]
+      summary: Quando a ração acaba
+      description: >-
+        O pacote aberto, o consumo do dia (informado, da meta do plano alimentar ou a média das
+        refeições de pelo menos 3 dias) e a data a que a conta leva; as lojas do Jaguara onde o
+        tutor é cliente e que vendem ração, e a sugerida (a do último pedido).
+      responses:
+        '200':
+          description: Situação da ração.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Racao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    put:
+      tags: [Rotina]
+      summary: Acompanhar a ração do pacote
+      description: >-
+        Agenda o lembrete "Comprar ração" 5 dias antes do fim, às 9h (ou agora, se já passou), com
+        a loja padrão; `empresaId` null é só o aviso.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pacoteKg]
+              properties:
+                pacoteKg: { type: number, exclusiveMinimum: 0, maximum: 50 }
+                abertoEm: { type: string, format: date, description: "Padrão: hoje." }
+                consumoDiarioGramas: { type: [integer, 'null'], minimum: 1, maximum: 10000 }
+                empresaId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: Situação atualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Racao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+    delete:
+      tags: [Rotina]
+      summary: Parar de acompanhar a ração
+      responses:
+        '204': { description: Parou; o lembrete agendado sai. }
+  /pets/{petId}/racao/pacote-novo:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    post:
+      tags: [Rotina]
+      summary: Abri um pacote novo
+      description: Mesmo tamanho, consumo e loja; a conta e o lembrete recomeçam hoje.
+      responses:
+        '201':
+          description: Situação atualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Racao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pets/{petId}/passeios:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Rotina]
+      summary: Passeios dos últimos 60 dias e o resumo da semana
+      description: Família e pet sitter no período. Traz o trajeto, que não vai para a empresa.
+      responses:
+        '200':
+          description: Passeios e semana.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passeios, semana]
+                properties:
+                  passeios:
+                    type: array
+                    items: { $ref: '#/components/schemas/Passeio' }
+                  semana: { $ref: '#/components/schemas/SemanaDePasseios' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Rotina]
+      summary: Salvar um passeio gravado pelo GPS
+      description: >-
+        A distância é calculada pelo trajeto (pontos com saltos de mais de 200 m são descartados;
+        no máximo 2000 pontos). Marca o "feito" da rotina de Passeio do dia, no primeiro horário em
+        aberto. Até 6 horas, terminado agora ou antes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inicio, fim, trajeto]
+              properties:
+                inicio: { type: string, format: date-time }
+                fim: { type: string, format: date-time }
+                duracaoSegundos: { type: integer, minimum: 0, description: "Tempo andando, sem as pausas." }
+                trajeto:
+                  type: array
+                  maxItems: 20000
+                  items: { type: array, items: { type: number }, minItems: 2, maxItems: 2 }
+                marcas:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/MarcaDePasseio' }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Passeio salvo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Passeio' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/passeios/{passeioId}:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+      - in: path
+        name: passeioId
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Rotina]
+      summary: Excluir um passeio
+      responses:
+        '204': { description: Passeio excluído. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pets/{petId}/pesos:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+    get:
+      tags: [Rotina]
+      summary: Curva de peso do pet
+      description: >-
+        Os pesos registrados pelos responsáveis, do mais antigo ao mais recente (um por dia). O
+        sistema só registra; dizer se o pet está acima ou abaixo do peso é com o veterinário.
+      responses:
+        '200':
+          description: Pesos em ordem de data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pesos]
+                properties:
+                  pesos:
+                    type: array
+                    items: { $ref: '#/components/schemas/RegistroPeso' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Rotina]
+      summary: Registrar o peso
+      description: >-
+        Registra o peso de um dia (padrão, hoje; nunca no futuro). Pesar de novo no mesmo dia troca
+        o peso daquele dia. O registro mais recente vira o peso do cadastro do pet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pesoKg]
+              properties:
+                pesoKg: { type: number, exclusiveMinimum: 0, maximum: 200, description: "Em kg, com até duas casas decimais." }
+                data: { type: string, format: date }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Peso registrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistroPeso' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pets/{petId}/pesos/{registroId}:
+    parameters:
+      - $ref: '#/components/parameters/PetId'
+      - in: path
+        name: registroId
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Rotina]
+      summary: Excluir um peso registrado
+      description: O peso do cadastro do pet volta a ser o do registro mais recente que sobrou.
+      responses:
+        '204': { description: Peso excluído. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /dispositivos:
     post:
       tags: [Comunicação]
@@ -1550,6 +2037,36 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Notificacao' }
+  /notificacoes/{notificacaoId}/adiamento:
+    parameters:
+      - in: path
+        name: notificacaoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Rotina]
+      summary: Lembrar de novo mais tarde (adiar um aviso recebido)
+      description: >-
+        "Lembrar daqui a 15 min": o aviso volta pelo mesmo canal depois dos minutos pedidos. Só
+        o dono do aviso e só um aviso já entregue. O push do lembrete traz o botão com esse atalho.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutos]
+              properties:
+                minutos: { type: integer, minimum: 5, maximum: 1440 }
+      responses:
+        '201':
+          description: O novo aviso, agendado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notificacao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/Validacao' }
   /notificacoes/configuracoes:
     get:
       tags: [Rotina]
@@ -1572,18 +2089,28 @@ paths:
           enum: [CONSULTA, VACINA, MEDICAMENTO, EXAME, CIRURGIA, BANHO_TOSA, HOSPEDAGEM, COMPROMISSO, OUTRO]
     put:
       tags: [Rotina]
-      summary: Definir canal, antecedência e liga/desliga de um tipo (RN37, CT-31-01)
-      description: Vale para os lembretes agendados daqui em diante.
+      summary: Definir canais, antecedências e liga/desliga de um tipo (RN37, CT-31-01)
+      description: >-
+        Vale para os lembretes agendados daqui em diante. Um aviso para cada antecedência e cada
+        canal (ex.: no celular e por e-mail, 1 dia antes e na hora).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [canal, antecedenciaMinutos, ativa]
+              required: [canais, antecedencias, ativa]
               properties:
-                canal: { type: string, enum: [PUSH, EMAIL] }
-                antecedenciaMinutos: { type: integer, minimum: 0, maximum: 10080 }
+                canais:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [PUSH, EMAIL] }
+                antecedencias:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  description: Minutos antes do compromisso, de 0 (na hora) a 10080 (7 dias).
+                  items: { type: integer, minimum: 0, maximum: 10080 }
                 ativa: { type: boolean }
       responses:
         '200':
@@ -1871,6 +2398,40 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MinhaConta' }
         '422': { $ref: '#/components/responses/Validacao' }
+  /conta/foto:
+    post:
+      tags: [Autenticação]
+      summary: Enviar a foto de perfil
+      description: >-
+        Informa o arquivo (JPG, PNG, WEBP ou HEIC, até 8 MB) e recebe a URL para enviar a foto com
+        PUT direto ao armazenamento. A foto aparece para a família no "Quem cuida hoje" e nas tarefas
+        do dia; a nova substitui a anterior.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nomeArquivo, tamanhoBytes]
+              properties:
+                nomeArquivo: { type: string, maxLength: 255 }
+                tamanhoBytes: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: URL de envio, válida por 5 minutos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [urlEnvio]
+                properties:
+                  urlEnvio: { type: string, format: uri }
+        '422': { $ref: '#/components/responses/Validacao' }
+    delete:
+      tags: [Autenticação]
+      summary: Tirar a foto de perfil
+      responses:
+        '204': { description: Foto removida. }
   /conta/dois-fatores:
     get:
       tags: [Autenticação]
@@ -2126,6 +2687,60 @@ paths:
         '204': { description: Recurso excluído. }
         '404': { $ref: '#/components/responses/NaoEncontrado' }
         '409': { $ref: '#/components/responses/Conflito' }
+  /recursos/{recursoId}/pets:
+    parameters:
+      - in: path
+        name: recursoId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Catálogo e agenda]
+      summary: Pets da turma da creche
+      description: Os pets que a empresa pôs na turma (recurso TURMA), por nome.
+      responses:
+        '200':
+          description: Pets da turma.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [petId, nome, desde]
+                  properties:
+                    petId: { type: string, format: uuid }
+                    nome: { type: string }
+                    desde: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /empresas/{empresaId}/pets/{petId}/turma:
+    parameters:
+      - $ref: '#/components/parameters/EmpresaId'
+      - $ref: '#/components/parameters/PetId'
+    put:
+      tags: [Catálogo e agenda]
+      summary: Pôr o pet numa turma da creche
+      description: >-
+        Uma turma por empresa: pôr numa tira da outra. null tira de todas. A diária da creche usa
+        o horário da turma do pet naquele dia da semana e a vaga dela.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recursoId]
+              properties:
+                recursoId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: Turma definida.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  turmaId: { type: [string, 'null'], format: uuid }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /servicos/{servicoId}/horarios-disponiveis:
     parameters:
       - in: path
@@ -2135,11 +2750,39 @@ paths:
     get:
       tags: [Catálogo e agenda]
       summary: Consultar horários disponíveis (UC-40, RN40)
+      description: >-
+        Sem filtros, os horários em que algum profissional ou sala está livre. A agenda da empresa
+        passa o pet, o profissional e a sala escolhidos para ver só os horários livres para eles
+        (os outros aparecem como ocupados na tela).
       parameters:
         - in: query
           name: data
           required: true
           schema: { type: string, format: date }
+        - in: query
+          name: profissionalId
+          required: false
+          schema: { type: string, format: uuid }
+        - in: query
+          name: recursoId
+          required: false
+          schema: { type: string, format: uuid }
+        - in: query
+          name: petId
+          required: false
+          schema: { type: string, format: uuid }
+        - in: query
+          name: adicionais
+          required: false
+          description: Serviços feitos logo depois, na mesma visita; o horário precisa caber todos (separados por vírgula ou repetidos).
+          style: form
+          explode: true
+          schema: { type: array, maxItems: 5, items: { type: string, format: uuid } }
+        - in: query
+          name: diarias
+          required: false
+          description: Estadia (serviço por diária) - os horários de chegada só valem se houver vaga para todas as diárias.
+          schema: { type: integer, minimum: 1, maximum: 60 }
       responses:
         '200':
           description: Horários livres.
@@ -2271,8 +2914,16 @@ paths:
                           properties:
                             servicoNome: { type: string }
                             petNome: { type: string }
+                            tutorNome: { type: string, description: 'Responsável no app ou, sem app, o cliente da empresa.' }
                             profissionalNome: { type: string }
                             recursoNome: { type: string }
+                            outrosNomes:
+                              type: array
+                              description: Profissionais e recursos a mais, pelo nome.
+                              items: { type: string }
+                            situacaoPagamento: { $ref: '#/components/schemas/SituacaoConta' }
+                            saldo: { type: number, description: "O que falta pagar." }
+                  pagamentoAntecipado: { type: boolean, description: "A empresa pede pagamento antecipado; a agenda marca quem não pagou." }
                   solicitacoesPendentes:
                     type: array
                     items: { $ref: '#/components/schemas/Solicitacao' }
@@ -2308,6 +2959,16 @@ paths:
                 petId: { type: string, format: uuid }
                 dataHoraDesejada: { type: string, format: date-time }
                 observacoes: { type: string }
+                diarias:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+                  description: Hospedagem e creche - quantas diárias (a saída é a entrada mais as diárias). Sem vaga para todas, 409 ESTADIA_SEM_VAGA.
+                adicionais:
+                  type: array
+                  maxItems: 5
+                  description: Serviços feitos logo depois do principal, na mesma visita (ex. banho, depois tosa).
+                  items: { type: string, format: uuid }
       responses:
         '201':
           description: Solicitação PENDENTE (RN38, RN40).
@@ -2328,10 +2989,39 @@ paths:
               type: object
               properties:
                 profissionalId: { type: string, format: uuid }
-                recursoId: { type: string, format: uuid }
+                recursoId: { type: string, format: uuid, description: "Na estadia, a vaga; sem ela, a turma do pet (creche) ou a primeira com vaga." }
+                profissionaisExtras:
+                  type: array
+                  maxItems: 4
+                  description: Profissionais a mais no serviço principal, no mesmo intervalo.
+                  items: { type: string, format: uuid }
+                recursosExtras:
+                  type: array
+                  maxItems: 5
+                  description: Recursos a mais no serviço principal, no mesmo intervalo.
+                  items: { type: string, format: uuid }
+                adicionais:
+                  type: array
+                  description: Quem faz cada serviço adicional, na ordem pedida pelo tutor.
+                  items:
+                    type: object
+                    properties:
+                      profissionalId: { type: string, format: uuid }
+                      recursoId: { type: string, format: uuid }
+                      dataHora:
+                        type: string
+                        format: date-time
+                        description: "Na estadia: quando o serviço acontece, escolhido pela empresa entre a entrada e a saída do pet."
+                dataHora:
+                  type: string
+                  format: date-time
+                  description: >-
+                    Outro horário, quando o pedido não cabe no horário escolhido pelo tutor. O
+                    agendamento nasce esperando o tutor aceitar o novo horário no app (remarcadoDe
+                    guarda o horário pedido).
       responses:
         '200':
-          description: Solicitação ACEITA e agendamento criado pelo preço atual (RN27); o tutor recebe e-mail.
+          description: Solicitação ACEITA e agendamento criado pelo preço atual (RN27); com adicionais, a visita inteira (cada serviço começa quando o anterior termina). O tutor recebe e-mail; em outro horário, o e-mail pede que ele aceite ou recuse no app.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Agendamento' }
@@ -2409,20 +3099,6 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
-  /solicitacoes/{solicitacaoId}/historico:
-    parameters:
-      - $ref: '#/components/parameters/SolicitacaoId'
-    get:
-      tags: [Solicitações e agendamentos]
-      summary: Histórico de status da solicitação para o tutor (RN38)
-      responses:
-        '200':
-          description: Mudanças de status em ordem.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/HistoricoSolicitacao' }
   /agendamentos:
     post:
       tags: [Solicitações e agendamentos]
@@ -2518,6 +3194,36 @@ paths:
               schema: { $ref: '#/components/schemas/Agendamento' }
         '403': { $ref: '#/components/responses/SemPermissao' }
         '409': { description: "O agendamento não está mais ativo." }
+  /agendamentos/{agendamentoId}/remarcacao/aceite:
+    parameters:
+      - $ref: '#/components/parameters/AgendamentoId'
+    post:
+      tags: [Solicitações e agendamentos]
+      summary: Aceitar o novo horário (UC-24 FA3 e FA15)
+      description: >-
+        A empresa remarcou e o tutor aceita o novo horário no app. Aceitar já confirma a presença;
+        a empresa recebe o aviso.
+      responses:
+        '201':
+          description: Novo horário aceito.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agendamento' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '409': { description: "Não há remarcação esperando resposta (SEM_REMARCACAO)." }
+  /agendamentos/{agendamentoId}/remarcacao/recusa:
+    parameters:
+      - $ref: '#/components/parameters/AgendamentoId'
+    post:
+      tags: [Solicitações e agendamentos]
+      summary: Recusar o novo horário (UC-24 FA3 e FA15)
+      description: >-
+        O tutor não pode no horário que a empresa propôs: o agendamento é cancelado (com o pedido
+        de origem, RN38) e a empresa recebe o aviso. O tutor pode pedir outro horário.
+      responses:
+        '204': { description: Agendamento cancelado. }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '409': { description: "Não há remarcação esperando resposta (SEM_REMARCACAO)." }
   /agendamentos/{agendamentoId}/atendimento:
     parameters:
       - $ref: '#/components/parameters/AgendamentoId'
@@ -2927,7 +3633,11 @@ paths:
         schema: { type: string, format: uuid }
     post:
       tags: [Empresa]
-      summary: Cadastrar pet de cliente sem conta (UC-21, ADR-010)
+      summary: Cadastrar pet de cliente (UC-21, ADR-010)
+      description: >-
+        Cliente sem conta: o pet fica ligado ao cliente e passa para o tutor quando ele criar a
+        conta (precisa do termo aceito, RN41). Cliente que usa o app: o pet entra na conta dele
+        como responsável principal, e ele recebe um aviso para conferir os dados.
       requestBody:
         required: true
         content:
@@ -2935,7 +3645,7 @@ paths:
             schema: { $ref: '#/components/schemas/PetEntrada' }
       responses:
         '201':
-          description: Pet ligado ao cliente; passa para o tutor quando o cliente cria a conta.
+          description: Pet cadastrado e ligado ao cliente.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Pet' }
@@ -3022,6 +3732,12 @@ paths:
     get:
       tags: [Empresa]
       summary: Visualizar perfil do pet com as seções liberadas (UC-22, RN26)
+      parameters:
+        - in: query
+          name: historico
+          required: false
+          description: "`completo` traz o histórico de cada cartão (a janela aberta ao clicar nele): refeições e passeios do último ano, todos os sintomas e ciclos do cio, e cada passeio."
+          schema: { type: string, enum: [completo] }
       responses:
         '200':
           description: Perfil básico e só as seções que o tutor liberou no compartilhamento.
@@ -3221,9 +3937,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [disponivel, conectada, taxaPercentual]
+                required: [disponivel, simulado, conectada, taxaPercentual, planosAutomaticos]
                 properties:
                   disponivel: { type: boolean }
+                  simulado: { type: boolean, description: "Sem conta do Jaguara configurada: pagamentos simulados, sem dinheiro real." }
+                  planosAutomaticos: { type: integer, description: "Planos com cobrança automática na conta atual; trocar ou desconectar a conta os passa para mês a mês." }
                   conectada: { type: boolean }
                   contaGatewayId: { type: string }
                   conectadaEm: { type: string, format: date-time }
@@ -3231,6 +3949,8 @@ paths:
         '403': { $ref: '#/components/responses/SemPermissao' }
     delete:
       tags: [Financeiro]
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
       summary: Desconectar a conta do Mercado Pago
       responses:
         '204': { description: Desconectada. }
@@ -3239,6 +3959,8 @@ paths:
       - $ref: '#/components/parameters/EmpresaId'
     post:
       tags: [Financeiro]
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
       summary: Começar a conexão da conta do Mercado Pago
       description: Devolve o endereço de autorização (OAuth). A volta passa por /recebimentos/mercado-pago/retorno e leva à página Pagamentos da web.
       responses:
@@ -3303,12 +4025,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [de, ate, atendimentos, faturamento, taxaAceite, solicitacoes, servicosMaisSolicitados, atendimentosPorDia]
+                required: [de, ate, atendimentos, taxaAceite, solicitacoes, servicosMaisSolicitados, atendimentosPorDia]
                 properties:
                   de: { type: string, format: date }
                   ate: { type: string, format: date }
                   atendimentos: { type: integer }
-                  faturamento: { type: number }
+                  faturamento: { type: number, description: "Só para quem tem financeiro:ler." }
                   taxaAceite: { type: number }
                   solicitacoes: { type: integer }
                   servicosMaisSolicitados:
@@ -3344,6 +4066,10 @@ paths:
         - in: query
           name: ate
           schema: { type: string, format: date }
+        - in: query
+          name: noLocal
+          description: Só os recebidos no local pela equipe (relatório de recebimentos manuais).
+          schema: { type: boolean }
       responses:
         '200':
           description: Pagamentos realizados (tutor) ou recebidos (empresa com financeiro:ler), do mais recente para o mais antigo (CT-45-01).
@@ -3357,43 +4083,38 @@ paths:
       tags: [Financeiro]
       summary: Realizar pagamento (UC-44)
       description: |
-        O pagamento nasce PENDENTE com o preço contratado (RN27) e só fica ACEITO pela
-        confirmação do gateway (RN39). Com PIX, a resposta traz o `qrCode`; com boleto, traz o
-        `boleto` (link, linha digitável e vencimento em 3 dias) e, enquanto ele estiver em aberto,
-        um novo pedido devolve o mesmo boleto. O boleto registrado exige o endereço do pagador:
-        o informado em `endereco` fica guardado para os próximos. Com cartão, o app
-        manda só o token gerado pelo formulário seguro do gateway, nunca os dados do cartão.
-        Cartão recusado responde 201 com status RECUSADO e `motivoRecusa`, para o tutor tentar
-        outro meio (UC-44, FA1).
+        Paga um atendimento (antes, no dia ou depois, inclusive os adicionais lançados no
+        atendimento), um pedido de produtos, um pacote de diárias, a mensalidade de um plano da
+        empresa ou a assinatura PANTERA. Cobra só o que falta (parte pode ter sido paga no local);
+        conta já paga responde 409 PAGAMENTO_JA_REALIZADO.
+        O pagamento nasce PENDENTE e a resposta traz a `urlPagamento`: a página do Mercado Pago,
+        onde o tutor escolhe PIX, cartão, boleto ou saldo. Só a confirmação do Mercado Pago
+        (webhook ou conferência de hora em hora) deixa o pagamento ACEITO (RN39), já com o meio
+        usado. O dinheiro de uma empresa cai na conta Mercado Pago dela, com a taxa do Jaguara;
+        empresa sem conta conectada responde 409 EMPRESA_SEM_RECEBIMENTO (o tutor paga no local).
+        O PANTERA cai na conta do Jaguara. Sem conta do Jaguara configurada (modo simulado), o
+        pagamento é aprovado na hora, sem dinheiro real.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [metodo]
               properties:
                 agendamentoId: { type: string, format: uuid }
-                assinaturaId: { type: string, format: uuid }
-                metodo: { $ref: '#/components/schemas/MetodoPagamento' }
-                tokenCartao:
-                  type: string
-                  maxLength: 255
-                  description: Token do cartão gerado no app pelo gateway. Obrigatório para cartão.
-                bandeiraCartao:
-                  type: string
-                  maxLength: 50
-                  description: Meio informado pelo gateway (ex. visa, master, debvisa). Obrigatório para cartão.
-                parcelas: { type: integer, minimum: 1, maximum: 12, default: 1 }
-                endereco:
-                  $ref: '#/components/schemas/Endereco'
-                  description: Endereço do pagador para o boleto. Sem ele, vale o último informado.
+                assinaturaId: { type: string, format: uuid, description: "Assinatura PANTERA pendente do tutor." }
+                pedidoId: { type: string, format: uuid, description: "Pedido de produtos do próprio tutor." }
+                pacoteId: { type: string, format: uuid, description: "Pacote de diárias de um pet do tutor." }
+                assinaturaClienteId: { type: string, format: uuid, description: "Mensalidade do plano da empresa (sem cobrança automática)." }
               oneOf:
                 - required: [agendamentoId]
                 - required: [assinaturaId]
+                - required: [pedidoId]
+                - required: [pacoteId]
+                - required: [assinaturaClienteId]
       responses:
         '201':
-          description: Pagamento PENDENTE com dados de cobrança, ou o resultado do cartão (RN39).
+          description: Pagamento PENDENTE com a página do Mercado Pago, ou já ACEITO no modo simulado.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Pagamento' }
@@ -3402,10 +4123,486 @@ paths:
         '409': { $ref: '#/components/responses/Conflito' }
         '422': { $ref: '#/components/responses/Validacao' }
         '503':
-          description: Gateway indisponível (GATEWAY_INDISPONIVEL); nada foi cobrado e o tutor tenta de novo.
+          description: Mercado Pago indisponível (GATEWAY_INDISPONIVEL); nada foi cobrado e o tutor tenta de novo.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
+  /contas:
+    get:
+      tags: [Financeiro]
+      summary: Contas a pagar (tutor) ou a receber (empresa)
+      description: >-
+        Cada atendimento (os itens registrados ou o preço contratado), pedido de produtos e
+        pacote de diárias com o total, o que já foi pago (pelo app ou no local) e o que falta.
+        O tutor vê as dos pets dele, inclusive as de agendamentos futuros (pagar adiantado) e os
+        adicionais lançados no atendimento; a empresa com financeiro:ler vê o que tem a receber.
+      parameters:
+        - in: query
+          name: todas
+          description: Traz também as contas já pagas.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Contas, da mais recente para a mais antiga.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Conta' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+  /pagamentos/no-local:
+    post:
+      tags: [Financeiro]
+      summary: Registrar pagamento recebido no local
+      description: >-
+        A equipe (permissão pagamento:registrar) marca que recebeu no local um atendimento, pedido
+        ou pacote, com a forma e o valor (até o que falta). Exige o comprovante (foto ou PDF, enviado
+        pela urlEnvioComprovante) ou uma justificativa de pelo menos 10 letras. Fica registrado quem
+        marcou, vai para a auditoria e entra no relatório de recebimentos no local.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [valor, metodo]
+              properties:
+                agendamentoId: { type: string, format: uuid }
+                pedidoId: { type: string, format: uuid }
+                pacoteId: { type: string, format: uuid }
+                assinaturaClienteId: { type: string, format: uuid, description: "Mensalidade do plano da empresa." }
+                valor: { type: number, exclusiveMinimum: 0 }
+                metodo: { type: string, enum: [DINHEIRO, PIX, CARTAO_CREDITO, CARTAO_DEBITO] }
+                justificativa: { type: string, maxLength: 500 }
+                comprovante:
+                  type: string
+                  enum: [image/jpeg, image/png, image/webp, application/pdf]
+                  description: Tipo do arquivo do comprovante que vai ser enviado.
+              oneOf:
+                - required: [agendamentoId]
+                - required: [pedidoId]
+                - required: [pacoteId]
+                - required: [assinaturaClienteId]
+      responses:
+        '201':
+          description: Recebimento registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+                  urlEnvioComprovante: { type: string, format: uri, description: "PUT do arquivo, vale 5 minutos." }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pagamentos/{pagamentoId}/comprovante:
+    parameters:
+      - in: path
+        name: pagamentoId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Financeiro]
+      summary: Ver o comprovante de um recebimento no local
+      responses:
+        '200':
+          description: Link de leitura do comprovante (vale 5 minutos).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /empresas/{empresaId}/produtos:
+    parameters:
+      - $ref: '#/components/parameters/EmpresaId'
+    get:
+      tags: [Produtos e pedidos]
+      summary: Produtos da loja
+      description: A própria empresa vê todos (inclusive inativos); o tutor vê os ativos de empresas verificadas.
+      responses:
+        '200':
+          description: Produtos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Produto' }
+    post:
+      tags: [Produtos e pedidos]
+      summary: Cadastrar produto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProdutoEntrada' }
+      responses:
+        '201':
+          description: Produto cadastrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Produto' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /produtos:
+    get:
+      tags: [Produtos e pedidos]
+      summary: Produtos para o app do tutor
+      description: Das lojas em que o tutor é cliente, ou de uma loja escolhida, com busca e tipo. A loja de cada produto vem junto.
+      parameters:
+        - in: query
+          name: empresaId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: busca
+          schema: { type: string, maxLength: 100 }
+        - in: query
+          name: categoria
+          schema: { $ref: '#/components/schemas/CategoriaProduto' }
+      responses:
+        '200':
+          description: Produtos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Produto' }
+  /produtos/{produtoId}:
+    parameters:
+      - in: path
+        name: produtoId
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Produtos e pedidos]
+      summary: Alterar produto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProdutoEntrada' }
+      responses:
+        '200':
+          description: Produto alterado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Produto' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Produtos e pedidos]
+      summary: Excluir produto
+      description: Sai do catálogo e continua nos pedidos e atendimentos antigos. Pedido em aberto impede (409 PRODUTO_EM_PEDIDO).
+      responses:
+        '204': { description: Excluído. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /produtos/{produtoId}/foto:
+    parameters:
+      - in: path
+        name: produtoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Produtos e pedidos]
+      summary: Preparar o envio da foto do produto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArquivoFoto' }
+      responses:
+        '201':
+          description: URL para enviar a foto com PUT.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [urlEnvio]
+                properties:
+                  urlEnvio: { type: string, format: uri }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /produtos/{produtoId}/estoque:
+    parameters:
+      - in: path
+        name: produtoId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Produtos e pedidos]
+      summary: Saldo e histórico do estoque do produto
+      description: As últimas 200 movimentações, da mais nova à mais antiga, com o saldo depois de cada uma.
+      responses:
+        '200':
+          description: Saldo, mínimo e movimentações.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstoqueDoProduto' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Produtos e pedidos]
+      summary: Entrada, saída ou contagem do estoque
+      description: >-
+        Entrada (compra do fornecedor), saída (perda, validade, uso; com motivo) ou contagem (acerta o
+        saldo para o que há na prateleira). Entra no histórico com quem fez.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MovimentoEstoqueEntrada' }
+      responses:
+        '201':
+          description: Estoque atualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstoqueDoProduto' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409':
+          description: "Saída maior que o saldo (PRODUTO_SEM_ESTOQUE) ou o saldo mudou durante a contagem (ESTOQUE_MUDOU)."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pedidos:
+    get:
+      tags: [Produtos e pedidos]
+      summary: Pedidos de produtos
+      description: Tutor - os pedidos dele. Empresa - os da loja.
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/StatusPedido' }
+      responses:
+        '200':
+          description: Pedidos, do mais novo para o mais antigo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pedido' }
+    post:
+      tags: [Produtos e pedidos]
+      summary: Reservar produtos numa loja (tutor)
+      description: >-
+        Sem carrinho entre lojas. Retirar no local ou, se a loja faz entrega, receber pela própria
+        loja (com o endereço). O estoque controlado fica reservado; a loja é avisada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [empresaId, itens]
+              properties:
+                empresaId: { type: string, format: uuid }
+                itens:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/ItemPedidoEntrada' }
+                entrega: { type: string, enum: [RETIRADA, ENTREGA_DA_LOJA], default: RETIRADA }
+                enderecoEntrega: { type: string, maxLength: 255 }
+                observacao: { type: string, maxLength: 500 }
+                petId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Pedido reservado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pedidos/balcao:
+    post:
+      tags: [Produtos e pedidos]
+      summary: Venda no balcão (empresa)
+      description: Lança os produtos para um cliente (ou sem cliente) e já entrega; o pagamento é registrado depois (no local ou pelo app).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itens]
+              properties:
+                itens:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/ItemPedidoEntrada' }
+                clienteId: { type: string, format: uuid }
+                observacao: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Venda registrada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /pedidos/{pedidoId}/status:
+    parameters:
+      - in: path
+        name: pedidoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Produtos e pedidos]
+      summary: Separar, entregar ou cancelar um pedido (empresa)
+      description: O tutor é avisado quando fica pronto ou é cancelado; cancelar devolve o estoque.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [SEPARADO, ENTREGUE, CANCELADO] }
+                motivo: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Pedido atualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /pedidos/{pedidoId}/cancelamento:
+    parameters:
+      - in: path
+        name: pedidoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Produtos e pedidos]
+      summary: O tutor desiste do pedido
+      description: Só enquanto a loja não separou e sem pagamento.
+      responses:
+        '201':
+          description: Pedido cancelado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /agendamentos/{agendamentoId}/entrada:
+    parameters:
+      - $ref: '#/components/parameters/AgendamentoId'
+    post:
+      tags: [Estadias]
+      summary: Registrar a entrada da estadia (check-in)
+      responses:
+        '204': { description: Entrada registrada; os responsáveis são avisados. }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /agendamentos/{agendamentoId}/saida:
+    parameters:
+      - $ref: '#/components/parameters/AgendamentoId'
+    post:
+      tags: [Estadias]
+      summary: Registrar a saída da estadia (check-out)
+      description: Fecha a estadia como realizada e lança a conta (as diárias pelo preço contratado; zero quando saiu pelo pacote).
+      responses:
+        '204': { description: Saída registrada. }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /agendamentos/{agendamentoId}/diario:
+    parameters:
+      - $ref: '#/components/parameters/AgendamentoId'
+    get:
+      tags: [Estadias]
+      summary: Diário da estadia
+      description: A empresa e os responsáveis pelo pet veem.
+      responses:
+        '200':
+          description: Registros, do mais novo para o mais antigo.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RegistroDiario' }
+    post:
+      tags: [Estadias]
+      summary: Escrever no diário da estadia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              properties:
+                texto: { type: string, maxLength: 1000 }
+                foto: { $ref: '#/components/schemas/ArquivoFoto' }
+      responses:
+        '201':
+          description: Registro criado; os responsáveis recebem o aviso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+                  urlEnvioFoto: { type: string, format: uri }
+  /pacotes:
+    get:
+      tags: [Estadias]
+      summary: Pacotes de diárias
+      description: Empresa - os pacotes dela (de um pet, com petId). Tutor - os dos pets dele.
+      parameters:
+        - in: query
+          name: petId
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Pacotes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pacote' }
+    post:
+      tags: [Estadias]
+      summary: Vender um pacote de diárias para um pet (empresa)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [petId, servicoId, diarias, valor]
+              properties:
+                petId: { type: string, format: uuid }
+                servicoId: { type: string, format: uuid }
+                diarias: { type: integer, minimum: 1, maximum: 365 }
+                valor: { type: number, minimum: 0 }
+                validoAte: { type: string, format: date }
+      responses:
+        '201':
+          description: Pacote criado (a pagar, pelo app ou no local).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pacote' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pacotes/{pacoteId}/cancelamento:
+    parameters:
+      - in: path
+        name: pacoteId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Estadias]
+      summary: Cancelar um pacote ainda não usado nem pago
+      responses:
+        '201':
+          description: Pacote cancelado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pacote' }
+        '409': { $ref: '#/components/responses/Conflito' }
   /assinaturas/atual:
     get:
       tags: [Financeiro]
@@ -3435,6 +4632,138 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Assinatura' }
+  /assinaturas/automatica:
+    post:
+      tags: [Financeiro]
+      summary: Assinar o PANTERA com renovação automática no cartão (UC-43, FA1)
+      description: Abre a assinatura recorrente na conta Mercado Pago do Jaguara; o tutor autoriza na página do Mercado Pago e a cobrança passa a ser feita sozinha todo mês.
+      responses:
+        '201':
+          description: Página de autorização, ou ativa na hora no modo simulado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ativa]
+                properties:
+                  ativa: { type: boolean }
+                  urlAutorizacao: { type: string, format: uri }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '503':
+          description: Mercado Pago indisponível.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+  /empresas/{empresaId}/planos:
+    parameters:
+      - $ref: '#/components/parameters/EmpresaId'
+    get:
+      tags: [Financeiro]
+      summary: Planos mensais da empresa para os clientes (UC-64)
+      description: A empresa vê todos, com quantos pets assinam; o tutor vê os ativos e se a cobrança automática no cartão está disponível.
+      responses:
+        '200':
+          description: Planos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PlanoCliente' }
+    post:
+      tags: [Financeiro]
+      summary: Criar plano mensal (UC-64)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanoClienteEntrada' }
+      responses:
+        '201':
+          description: Plano criado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanoCliente' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /planos/{planoId}:
+    parameters:
+      - in: path
+        name: planoId
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Financeiro]
+      summary: Alterar plano mensal (vale para os próximos meses)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanoClienteEntrada' }
+      responses:
+        '200':
+          description: Plano alterado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanoCliente' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /planos-assinados:
+    get:
+      tags: [Financeiro]
+      summary: Planos assinados (tutor - os dos pets dele; empresa - os dos clientes)
+      parameters:
+        - in: query
+          name: petId
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Assinaturas com o uso do mês.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AssinaturaCliente' }
+    post:
+      tags: [Financeiro]
+      summary: Assinar um plano para o pet (UC-64)
+      description: >-
+        O tutor escolhe a cobrança automática no cartão (quando a empresa recebe pelo Mercado
+        Pago) e autoriza na página do Mercado Pago (urlAutorizacao); sem ela, ou quando a empresa
+        assina para o cliente, a mensalidade aparece em "A pagar" e é paga no app ou no local.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planoId, petId]
+              properties:
+                planoId: { type: string, format: uuid }
+                petId: { type: string, format: uuid }
+                automatica: { type: boolean }
+      responses:
+        '201':
+          description: Assinatura criada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssinaturaCliente' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /planos-assinados/{assinaturaId}/cancelamento:
+    parameters:
+      - in: path
+        name: assinaturaId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Financeiro]
+      summary: Cancelar o plano (vale até o fim do mês pago)
+      responses:
+        '201':
+          description: Plano cancelado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssinaturaCliente' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
   /assinaturas/atual/cancelamento:
     post:
       tags: [Financeiro]
@@ -3492,6 +4821,43 @@ paths:
         '404': { $ref: '#/components/responses/NaoEncontrado' }
         '409':
           description: "Pagamento não confirmado, fora do prazo ou com outro pedido (RN39_REEMBOLSO_INDISPONIVEL, CT-45-02)."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '422': { $ref: '#/components/responses/Validacao' }
+  /pagamentos/{pagamentoId}/reembolsos/resposta:
+    parameters:
+      - in: path
+        name: pagamentoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Financeiro]
+      summary: Responder ao pedido de reembolso (empresa)
+      description: >-
+        Aprovar devolve o valor (pelo Mercado Pago, na conta da empresa, quando foi pago pelo app; no
+        local, a equipe devolve e fica registrado) e o pagamento passa a CANCELADO. Negar exige a
+        resposta. O tutor é avisado no app e por e-mail. Precisa de pagamento:registrar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprovar]
+              properties:
+                aprovar: { type: boolean }
+                resposta: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Pedido respondido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagamentoDetalhado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409':
+          description: "Sem pedido em análise (REEMBOLSO_SEM_PEDIDO), já respondido ou o Mercado Pago não confirmou a devolução (ESTORNO_INDISPONIVEL)."
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
@@ -3720,11 +5086,17 @@ paths:
                   type: string
                   format: password
                   description: Obrigatória para exclusão.
+                confirmacao:
+                  type: string
+                  maxLength: 255
+                  description: Exclusão da conta da empresa, o nome da empresa digitado (sem diferenciar maiúsculas e acentos).
       description: |
         Exportação fica pronta na hora (GET /privacidade/exportacao). Exclusão do tutor é
         imediata: anonimiza a conta, passa os pets divididos a outro responsável, anonimiza os
-        demais e encerra as sessões. Exclusão de conta de empresa e correção ficam ABERTAS para
-        o suporte, com resposta em até 15 dias.
+        demais e encerra as sessões. Exclusão da conta da empresa fica marcada para daqui a 30
+        dias (executarEm), com e-mail de aviso, e pode ser desfeita até lá (DELETE
+        /privacidade/exclusao); vencido o prazo, uma rotina diária encerra a conta. Correção fica
+        ABERTA para o suporte, com resposta em até 15 dias.
       responses:
         '202':
           description: Pedido registrado.
@@ -3736,11 +5108,29 @@ paths:
                   id: { type: string, format: uuid }
                   tipo: { type: string }
                   status: { type: string, enum: [ABERTA, CONCLUIDA] }
+                  executarEm: { type: string, format: date-time, description: "Exclusão da conta da empresa: quando acontece." }
         '422':
-          description: Senha ausente ou incorreta na exclusão.
+          description: Senha ausente ou incorreta, ou nome da empresa que não confere, na exclusão.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
+  /privacidade/exclusao:
+    get:
+      tags: [Privacidade]
+      summary: Exclusão da conta da empresa marcada (UC-46, FA2)
+      responses:
+        '200':
+          description: Exclusão marcada e ainda não feita.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExclusaoAgendada' }
+        '204': { description: Nenhuma exclusão marcada. }
+    delete:
+      tags: [Privacidade]
+      summary: Desistir da exclusão da conta da empresa (UC-46, FA2)
+      responses:
+        '204': { description: Exclusão desfeita; a conta continua como estava. }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /privacidade/exportacao:
     get:
       tags: [Privacidade]
@@ -3808,6 +5198,89 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
         '422': { $ref: '#/components/responses/Validacao' }
+  /admin/financeiro:
+    get:
+      tags: [Administração]
+      summary: Receita do Jaguara (UC-65)
+      description: PANTERA, planos Enterprise e a taxa sobre os pagamentos dos tutores às empresas, no mês; e se o Mercado Pago está em modo simulado.
+      parameters:
+        - in: query
+          name: mes
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+      responses:
+        '200':
+          description: Resumo do mês e as assinaturas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinanceiroPlataforma' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+  /admin/pagamentos/configuracao:
+    get:
+      tags: [Administração]
+      summary: Conta Mercado Pago do Jaguara (UC-65)
+      responses:
+        '200':
+          description: Configuração atual, sem mostrar as credenciais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguracaoPagamento' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+    put:
+      tags: [Administração]
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
+      summary: Configurar ou trocar a conta Mercado Pago do Jaguara
+      description: >-
+        O Access Token é conferido no Mercado Pago antes de valer; campo em branco mantém o que
+        está salvo. Trocando de conta, as renovações automáticas da conta antiga (PANTERA e planos
+        Enterprise) são canceladas lá e continuam valendo até o fim do período pago.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [taxaPlataforma]
+              properties:
+                accessToken: { type: string, maxLength: 255 }
+                webhookSegredo: { type: string, maxLength: 255 }
+                clientId: { type: string, maxLength: 64 }
+                clientSecret: { type: string, maxLength: 255 }
+                taxaPlataforma: { type: number, minimum: 0, maximum: 30 }
+      responses:
+        '200':
+          description: Configuração salva.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguracaoPagamento' }
+        '422': { $ref: '#/components/responses/Validacao' }
+    delete:
+      tags: [Administração]
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
+      summary: Remover a conta salva (volta para a do servidor ou para o modo simulado)
+      responses:
+        '200':
+          description: Configuração depois da remoção.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguracaoPagamento' }
+  /admin/pagamentos/configuracao/teste:
+    post:
+      tags: [Administração]
+      summary: Testar a conta Mercado Pago do Jaguara
+      responses:
+        '201':
+          description: Resultado do teste.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, mensagem]
+                properties:
+                  ok: { type: boolean }
+                  contaNome: { type: string }
+                  mensagem: { type: string }
   /admin/verificacoes:
     get:
       tags: [Administração]
@@ -4347,13 +5820,32 @@ paths:
   /demonstracao:
     post:
       tags: [Demonstração]
-      summary: Criar uma clínica de demonstração e entrar nela
+      summary: Criar uma empresa de demonstração e entrar nela
       description: >-
-        Cria, para quem visita, uma clínica temporária com dados fictícios (agenda, clientes,
-        atendimentos, vacinas e cobranças) e devolve a sessão da conta da clínica. A clínica não
-        aparece na busca dos tutores, não envia e-mails e expira sozinha. Só existe nos ambientes
-        com a demonstração habilitada; nos outros responde 404.
+        Cria, para quem visita, uma empresa temporária do tipo escolhido (clínica, pet shop,
+        hotel, creche ou casa de cuidado) com dados fictícios (agenda, estadias, clientes,
+        atendimentos, produtos, pedidos, vacinas e contas) e devolve a sessão da conta dela. A
+        empresa não aparece na busca dos tutores, não envia e-mails e expira sozinha. Só existe
+        nos ambientes com a demonstração habilitada; nos outros responde 404.
       security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                  enum: [CLINICA_VETERINARIA, PET_SHOP, HOTEL_PET, CRECHE, CASA_DE_CUIDADO]
+                  default: CLINICA_VETERINARIA
+                paraTutor:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Demonstração do tutor: além da empresa do tipo escolhido, a tutora também é
+                    cliente de uma empresa de cada um dos outros tipos, com os mesmos pets. Os pets
+                    dela só se hospedam no hotel, e cada empresa expira junto com a primeira.
       responses:
         '201':
           description: Demonstração criada.
@@ -4391,6 +5883,16 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    CodigoDoisFatores:
+      in: header
+      name: x-codigo-2fa
+      required: true
+      description: >-
+        Código do aplicativo autenticador (ou um código de recuperação), pedido na hora para mexer
+        em para onde vai o dinheiro. Sem a verificação em duas etapas ativa, 403
+        DOIS_FATORES_NECESSARIO; sem o código ou com código errado, 403 CODIGO_2FA_NECESSARIO ou
+        CODIGO_2FA_INVALIDO.
+      schema: { type: string, maxLength: 20 }
     ChamadoId:
       in: path
       name: chamadoId
@@ -4506,7 +6008,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, inicio, fim, status, servicoNome, petId, petNome, especie, tutorNome, profissionalId, profissionalNome, recursoNome, alergias, atendimentoId, atendimentoStatus, confirmado, pago]
+            required: [id, inicio, fim, status, servicoNome, petId, petNome, especie, tutorNome, profissionalId, profissionalNome, recursoNome, alergias, atendimentoId, atendimentoStatus, confirmado, situacaoPagamento]
             properties:
               id: { type: string, format: uuid }
               inicio: { type: string, format: date-time }
@@ -4524,7 +6026,14 @@ components:
               atendimentoId: { type: [string, 'null'], format: uuid }
               atendimentoStatus: { type: [string, 'null'], enum: [EM_ANDAMENTO, FINALIZADO, null] }
               confirmado: { type: boolean, description: "O tutor confirmou a presença pelo lembrete." }
-              pago: { type: [boolean, 'null'], description: "null quando ainda não há cobrança." }
+              remarcadoDe:
+                type: [string, 'null']
+                format: date-time
+                description: "Remarcado pela empresa e esperando o tutor aceitar: o horário anterior."
+              situacaoPagamento:
+                oneOf:
+                  - $ref: '#/components/schemas/SituacaoConta'
+                  - type: 'null'
         solicitacoes:
           type: object
           required: [total, itens]
@@ -4556,7 +6065,8 @@ components:
                     type: object
                     required: [id, tutorNome, petNome, descricao, valor, dataHora]
                     properties:
-                      id: { type: string, format: uuid }
+                      id: { type: string, format: uuid, description: "Id do agendamento, do pedido ou do pacote." }
+                      tipo: { $ref: '#/components/schemas/TipoConta' }
                       tutorNome: { type: string }
                       petNome: { type: [string, 'null'] }
                       descricao: { type: string }
@@ -4601,9 +6111,33 @@ components:
         podeRegistrarSaude:
           type: boolean
           description: O tutor liberou à empresa a edição clínica (vacinas, exames e receitas) deste pet.
+        recursosExtras:
+          type: array
+          description: Salas e equipamentos que o serviço ocupa ao mesmo tempo.
+          items: { type: string }
+        plano: { type: [string, "null"], description: "Plano mensal que cobriu o serviço." }
+        visita:
+          type: array
+          description: Os serviços da mesma visita, em ordem (vazio quando é um serviço só).
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              servico: { type: string }
+              dataHoraInicio: { type: string, format: date-time }
+              dataHoraFim: { type: string, format: date-time }
+              status: { type: string }
+              profissional: { type: [string, "null"] }
     FormaPagamento:
       type: string
       enum: [PIX, CARTAO_CREDITO, CARTAO_DEBITO, DINHEIRO, BOLETO]
+    ExclusaoAgendada:
+      type: object
+      required: [id, solicitadaEm, executarEm]
+      properties:
+        id: { type: string, format: uuid }
+        solicitadaEm: { type: string, format: date-time }
+        executarEm: { type: string, format: date-time }
     PerfilPublicoEntrada:
       type: object
       properties:
@@ -4618,6 +6152,9 @@ components:
         horarioFuncionamento: { type: [string, 'null'], maxLength: 255 }
         formasPagamento: { type: array, items: { $ref: '#/components/schemas/FormaPagamento' } }
         politicaCancelamento: { type: [string, 'null'], maxLength: 1500 }
+        fazEntrega: { type: boolean, description: "Produtos: a própria loja entrega (nunca o Jaguara)." }
+        regrasEntrega: { type: [string, 'null'], maxLength: 500, description: "Bairros, taxa e prazo da entrega da loja." }
+        pagamentoAntecipado: { type: boolean, description: "A empresa pede o pagamento pelo app antes do horário." }
     PerfilPublico:
       type: object
       required: [id, nomeFantasia, tipo, slug, descricao, telefonePublico, whatsapp, instagram, horarioFuncionamento, formasPagamento, politicaCancelamento, enderecoLogradouro, enderecoNumero, enderecoBairro, enderecoCidade, enderecoUf]
@@ -4643,6 +6180,9 @@ components:
         horarioFuncionamento: { type: [string, 'null'] }
         formasPagamento: { type: array, items: { type: string } }
         politicaCancelamento: { type: [string, 'null'] }
+        fazEntrega: { type: boolean }
+        regrasEntrega: { type: [string, 'null'] }
+        pagamentoAntecipado: { type: boolean }
         enderecoLogradouro: { type: string }
         enderecoNumero: { type: string }
         enderecoBairro: { type: string }
@@ -4675,6 +6215,20 @@ components:
                   categoria: { type: string }
                   preco: { type: string, description: "Em reais, com duas casas." }
                   duracaoMinutos: { type: integer }
+                  cobranca: { $ref: '#/components/schemas/CobrancaServico' }
+            produtos:
+              type: array
+              description: Vitrine de produtos (sem compra pela página; a reserva é pelo app).
+              items:
+                type: object
+                required: [id, nome, categoria, preco, disponivel, fotoUrl]
+                properties:
+                  id: { type: string, format: uuid }
+                  nome: { type: string }
+                  categoria: { $ref: '#/components/schemas/CategoriaProduto' }
+                  preco: { type: string, description: "Em reais, com duas casas." }
+                  disponivel: { type: boolean }
+                  fotoUrl: { type: [string, 'null'] }
     AvaliacaoEntrada:
       type: object
       required: [nota]
@@ -4840,6 +6394,7 @@ components:
         tutorId: { type: string, format: uuid }
         nome: { type: string, description: "Primeiro nome." }
         souEu: { type: boolean }
+        fotoUrl: { type: [string, 'null'], description: "Foto de perfil (URL de leitura), quando há." }
     AvisoPetPerdido:
       type: object
       required: [perdido]
@@ -4853,7 +6408,7 @@ components:
         url: { type: string, format: uri, description: "Página pública com o cartaz e o QR Code." }
     TipoRotina:
       type: string
-      enum: [PASSEIO, BANHO, ANTIPULGAS, VERMIFUGO, ESCOVACAO, AREIA, ALIMENTACAO, OUTRO]
+      enum: [PASSEIO, BANHO, ANTIPULGAS, VERMIFUGO, ESCOVACAO, AREIA, ALIMENTACAO, PESAGEM, OUTRO]
     FrequenciaRotina:
       type: string
       enum: [DIARIA, SEMANAL, MENSAL, INTERVALO_DIAS]
@@ -4896,7 +6451,7 @@ components:
         descricao: { type: string }
     ItemDoDia:
       type: object
-      required: [tipo, id, titulo, detalhe, horario, previstaPara, feito, feitoPor, feitoEm]
+      required: [tipo, id, titulo, detalhe, horario, previstaPara, feito, feitoPor, feitoEm, chave, responsavel]
       properties:
         tipo: { type: string, enum: [REMEDIO, ROTINA] }
         id: { type: string, format: uuid, description: "Tratamento ou rotina." }
@@ -4907,6 +6462,13 @@ components:
         feito: { type: boolean }
         feitoPor: { type: [string, 'null'], description: "Primeiro nome de quem fez." }
         feitoEm: { type: [string, 'null'], format: date-time }
+        chave: { type: string, description: "Identifica a tarefa no dia, para escolher quem faz." }
+        acao: { type: string, enum: [PESAR], description: "PESAR: a rotina de pesagem abre o registro de peso, que a marca como feita." }
+        responsavel:
+          description: Quem da família faz esta tarefa; null quando é de quem cuida do dia.
+          oneOf:
+            - $ref: '#/components/schemas/CuidadorHoje'
+            - type: 'null'
     HojeTutor:
       type: object
       required: [data, pets, agendamentos, vacinas]
@@ -4931,10 +6493,12 @@ components:
                   properties:
                     tutorId: { type: string, format: uuid }
                     nome: { type: string }
+                    fotoUrl: { type: [string, 'null'], description: "Foto de perfil (URL de leitura), quando há." }
               cuidadorHoje:
                 oneOf:
                   - $ref: '#/components/schemas/CuidadorHoje'
                   - type: 'null'
+              cuidandoAte: { type: string, format: date, description: "Só quando a pessoa cuida deste pet como pet sitter: o último dia." }
         agendamentos:
           type: array
           items:
@@ -4948,6 +6512,12 @@ components:
               empresaNome: { type: string }
               inicio: { type: string, format: date-time }
               confirmado: { type: boolean }
+              estadia: { type: boolean }
+              situacaoPagamento: { $ref: '#/components/schemas/SituacaoConta' }
+              remarcadoDe:
+                type: [string, 'null']
+                format: date-time
+                description: "A empresa remarcou e espera o aceite: o horário anterior."
         vacinas:
           type: array
           items:
@@ -5050,7 +6620,7 @@ components:
         perfil: { type: string }
     StatusPet:
       type: string
-      enum: [ATIVO, ARQUIVADO, FALECIDO]
+      enum: [ATIVO, ARQUIVADO]
     TipoResponsavel:
       type: string
       enum: [PRINCIPAL, ADICIONAL]
@@ -5209,6 +6779,7 @@ components:
         telefone: { type: string }
         cargo: { type: string }
         empresaNome: { type: string }
+        fotoUrl: { type: string, format: uri, description: "Foto de perfil (URL de leitura válida por 6 horas), quando há." }
     MinhaContaEntrada:
       type: object
       properties:
@@ -5234,12 +6805,19 @@ components:
           items: { type: string, enum: [COMPARTILHAMENTO, AGENDAMENTO, CLIENTE] }
         secoes:
           type: array
-          items: { type: string, enum: [vacinas, exames, medicamentos, alergias] }
+          items: { type: string, enum: [vacinas, exames, medicamentos, alergias, peso, alimentacao, rotinas, sintomas, cio] }
     PerfilPetEmpresa:
       allOf:
         - $ref: '#/components/schemas/PetVinculado'
         - type: object
           properties:
+            turma:
+              type: object
+              description: A turma da creche em que a empresa pôs o pet.
+              required: [id, nome]
+              properties:
+                id: { type: string, format: uuid }
+                nome: { type: string }
             vacinas:
               type: array
               items:
@@ -5275,6 +6853,89 @@ components:
                   tipo: { type: string }
                   descricao: { type: string }
                   gravidade: { type: string }
+            pesos:
+              type: array
+              description: Curva de peso, do mais antigo ao mais recente (escopo PESO).
+              items:
+                type: object
+                required: [data, pesoKg, origem]
+                properties:
+                  data: { type: string, format: date }
+                  pesoKg: { type: number }
+                  origem: { type: string, enum: [FAMILIA, EMPRESA] }
+                  quem: { type: string, description: "Nome da clínica, quando ela pesou." }
+            alimentacao:
+              type: object
+              description: Plano alimentar ativo e as refeições dos últimos 7 dias (escopo ALIMENTACAO).
+              required: [refeicoes]
+              properties:
+                plano:
+                  type: object
+                  required: [alimento, metaDiariaGramas, refeicoesPorDia]
+                  properties:
+                    alimento: { type: string }
+                    metaDiariaGramas: { type: number }
+                    limiteDiarioGramas: { type: number }
+                    refeicoesPorDia: { type: integer }
+                refeicoes:
+                  type: array
+                  items:
+                    type: object
+                    required: [dataHora, alimento, quantidadeGramas]
+                    properties:
+                      dataHora: { type: string, format: date-time }
+                      alimento: { type: string }
+                      quantidadeGramas: { type: number }
+            rotinas:
+              type: array
+              description: Rotinas ativas do pet (escopo ROTINAS).
+              items:
+                type: object
+                required: [titulo, tipo, regra]
+                properties:
+                  titulo: { type: string }
+                  tipo: { type: string }
+                  regra: { type: string, description: 'Ex.: "Todo dia · 08:00 e 18:00".' }
+            passeiosDaSemana:
+              allOf:
+                - $ref: '#/components/schemas/SemanaDePasseios'
+              description: Resumo dos passeios dos últimos 7 dias, sem o trajeto (escopo ROTINAS).
+            passeios:
+              type: array
+              description: "Só com historico=completo: cada passeio do último ano, sem o trajeto (escopo ROTINAS)."
+              items:
+                type: object
+                required: [inicio, duracaoSegundos, distanciaMetros]
+                properties:
+                  inicio: { type: string, format: date-time }
+                  duracaoSegundos: { type: integer }
+                  distanciaMetros: { type: integer }
+            cio:
+              type: object
+              description: Últimos ciclos do cio e a média (escopo CIO).
+              required: [ciclos, resumo]
+              properties:
+                ciclos:
+                  type: array
+                  items:
+                    type: object
+                    required: [inicio]
+                    properties:
+                      inicio: { type: string, format: date }
+                      fim: { type: string, format: date }
+                resumo: { $ref: '#/components/schemas/ResumoDoCio' }
+            sintomas:
+              type: array
+              description: Sintomas anotados pela família nos últimos 90 dias (escopo SINTOMAS).
+              items:
+                type: object
+                required: [dataHora, titulo, intensidade]
+                properties:
+                  dataHora: { type: string, format: date-time }
+                  titulo: { type: string, description: 'Ex.: "Vômito (forte)".' }
+                  intensidade: { type: string, enum: [LEVE, MODERADA, FORTE] }
+                  descricao: { type: string }
+                  fotoUrl: { type: string, format: uri }
     Pet:
       allOf:
         - $ref: '#/components/schemas/PetEntrada'
@@ -5286,6 +6947,27 @@ components:
             idade: { type: integer }
             status: { $ref: '#/components/schemas/StatusPet' }
             fotoUrl: { type: string, format: uri, description: "Leitura assinada da foto, válida por 6 horas." }
+            cuidado:
+              type: object
+              description: Só para o pet sitter no período; o app mostra só o que ele pode ver e fazer.
+              required: [fim, escopos]
+              properties:
+                fim: { type: string, format: date }
+                escopos: { type: array, items: { type: string, enum: [ALIMENTACAO, PESO, SAUDE, DOCUMENTOS] } }
+    Cuidado:
+      type: object
+      required: [id, petId, petNome, sitterNome, convidadoPorNome, inicio, fim, escopos, status, emAndamento]
+      properties:
+        id: { type: string, format: uuid }
+        petId: { type: string, format: uuid }
+        petNome: { type: string }
+        sitterNome: { type: string, description: "Primeiro nome do pet sitter." }
+        convidadoPorNome: { type: string }
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date }
+        escopos: { type: array, items: { type: string, enum: [ALIMENTACAO, PESO, SAUDE, DOCUMENTOS] } }
+        status: { type: string, enum: [PENDENTE, ACEITO, RECUSADO, ENCERRADO] }
+        emAndamento: { type: boolean, description: "Aceito e dentro do período." }
     PaginaPets:
       type: object
       properties:
@@ -5305,7 +6987,14 @@ components:
           minItems: 1
           items:
             type: string
-            enum: [PERFIL_BASICO, VACINAS, EXAMES, MEDICAMENTOS, ALERGIAS, DOCUMENTOS, LINHA_DO_TEMPO, EDICAO_CLINICA]
+            enum: [PERFIL_BASICO, VACINAS, EXAMES, MEDICAMENTOS, ALERGIAS, DOCUMENTOS, LINHA_DO_TEMPO, PESO, ALIMENTACAO, ROTINAS, SINTOMAS, CIO, EDICAO_CLINICA]
+          description: >-
+            SINTOMAS, CIO e EDICAO_CLINICA só valem para empresas. PESO, ALIMENTACAO e ROTINAS valem
+            também por e-mail, na ficha para quem cuida.
+        recado:
+          type: string
+          maxLength: 1000
+          description: Recado para quem cuida (contato de emergência, manias, horários); só no link por e-mail.
         dataExpiracao: { type: string, format: date-time }
     Compartilhamento:
       allOf:
@@ -5394,6 +7083,190 @@ components:
         limiteDiarioGramas: { type: number }
         refeicoesPorDia: { type: integer }
         dataInicio: { type: string, format: date }
+    ResumoConsulta:
+      type: object
+      required: [geradoEm, pet, alergias, remedios, vacinas, exames, sintomas]
+      properties:
+        geradoEm: { type: string, format: date-time }
+        pet:
+          type: object
+          required: [nome, especie, raca, sexo, castrado]
+          properties:
+            nome: { type: string }
+            especie: { type: string }
+            raca: { type: string }
+            sexo: { type: string, enum: [MACHO, FEMEA] }
+            castrado: { type: boolean }
+            idade: { type: integer }
+        peso:
+          type: object
+          required: [atualKg, data, naClinica]
+          properties:
+            atualKg: { type: number }
+            data: { type: string, format: date }
+            naClinica: { type: boolean }
+            antesKg: { type: number, description: "Peso de cerca de um mês antes." }
+            antesData: { type: string, format: date }
+        alergias:
+          type: array
+          items:
+            type: object
+            required: [descricao, gravidade]
+            properties:
+              descricao: { type: string }
+              gravidade: { type: string }
+        remedios:
+          type: array
+          items:
+            type: object
+            required: [medicamento, dosagem, intervaloHoras]
+            properties:
+              medicamento: { type: string }
+              dosagem: { type: string }
+              intervaloHoras: { type: integer }
+              ate: { type: string, format: date }
+        vacinas:
+          type: array
+          items:
+            type: object
+            required: [nome, ultima]
+            properties:
+              nome: { type: string }
+              ultima: { type: string, format: date }
+              proxima: { type: string, format: date }
+              atrasada: { type: boolean }
+        exames:
+          type: array
+          items:
+            type: object
+            required: [tipo, data]
+            properties:
+              tipo: { type: string }
+              data: { type: string, format: date }
+              resultado: { type: string }
+        sintomas:
+          type: array
+          items:
+            type: object
+            required: [titulo, dataHora]
+            properties:
+              titulo: { type: string }
+              dataHora: { type: string, format: date-time }
+              descricao: { type: string }
+        alimentacao:
+          type: object
+          properties:
+            alimento: { type: string }
+            metaDiariaGramas: { type: number }
+            mediaDiariaGramas: { type: number, description: "Média dos últimos 7 dias." }
+        cio:
+          type: object
+          required: [emAndamento, ultimoInicio]
+          properties:
+            emAndamento: { type: boolean }
+            ultimoInicio: { type: string, format: date }
+            mediaIntervaloDias: { type: integer }
+    CicloDoCio:
+      type: object
+      required: [id, inicio, dias]
+      properties:
+        id: { type: string, format: uuid }
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date, description: "Ausente enquanto o cio está em andamento." }
+        dias: { type: integer, description: "Dias do ciclo (até hoje, se em andamento)." }
+        observacao: { type: string }
+        quem: { type: string }
+    ResumoDoCio:
+      type: object
+      required: [emAndamento]
+      properties:
+        emAndamento: { type: boolean }
+        mediaDuracaoDias: { type: integer }
+        mediaIntervaloDias: { type: integer, description: "Com 2 ciclos ou mais." }
+        proximoPelaMedia: { type: string, format: date, description: "Só a conta da média; não é previsão médica." }
+    TipoSintoma:
+      type: string
+      enum: [VOMITO, DIARREIA, COCEIRA, FALTA_DE_APETITE, TOSSE, ESPIRRO, APATIA, MANCANDO, OUTRO]
+    Sintoma:
+      type: object
+      required: [id, dataHora, tipo, intensidade]
+      properties:
+        id: { type: string, format: uuid }
+        dataHora: { type: string, format: date-time }
+        tipo: { $ref: '#/components/schemas/TipoSintoma' }
+        intensidade: { type: string, enum: [LEVE, MODERADA, FORTE] }
+        descricao: { type: string }
+        fotoUrl: { type: string, format: uri, description: "Foto (URL de leitura por 6 horas), quando há." }
+        quem: { type: string, description: "Primeiro nome de quem anotou." }
+    Racao:
+      type: object
+      required: [lojas]
+      properties:
+        lojas:
+          type: array
+          items:
+            type: object
+            required: [empresaId, nome]
+            properties:
+              empresaId: { type: string, format: uuid }
+              nome: { type: string }
+        lojaSugerida: { type: string, format: uuid }
+        consumoDiarioGramas: { type: integer, description: "O consumo usado na conta." }
+        origemDoConsumo: { type: string, enum: [INFORMADO, PLANO, REFEICOES] }
+        estoque:
+          type: object
+          required: [pacoteGramas, abertoEm]
+          properties:
+            pacoteGramas: { type: integer }
+            abertoEm: { type: string, format: date }
+            consumoInformadoGramas: { type: integer }
+            empresaId: { type: string, format: uuid, description: "Loja padrão; ausente é só o aviso." }
+            lojaNome: { type: string }
+            acabaEm: { type: string, format: date }
+            diasRestantes: { type: integer }
+    MarcaDePasseio:
+      type: object
+      description: "Xixi ou cocô marcado no passeio. Sem GPS na hora (no computador, por exemplo), vai sem lat e lng e só conta."
+      required: [tipo, em]
+      properties:
+        tipo: { type: string, enum: [XIXI, COCO] }
+        lat: { type: number }
+        lng: { type: number }
+        em: { type: string, format: date-time }
+    Passeio:
+      type: object
+      required: [id, inicio, fim, duracaoSegundos, distanciaMetros, trajeto, marcas]
+      properties:
+        id: { type: string, format: uuid }
+        inicio: { type: string, format: date-time }
+        fim: { type: string, format: date-time }
+        duracaoSegundos: { type: integer }
+        distanciaMetros: { type: integer }
+        trajeto:
+          type: array
+          items: { type: array, items: { type: number } }
+        marcas:
+          type: array
+          items: { $ref: '#/components/schemas/MarcaDePasseio' }
+        observacao: { type: string }
+        quem: { type: string, description: "Primeiro nome de quem passeou." }
+    SemanaDePasseios:
+      type: object
+      required: [passeios, metros, segundos]
+      properties:
+        passeios: { type: integer }
+        metros: { type: integer }
+        segundos: { type: integer }
+    RegistroPeso:
+      type: object
+      required: [id, data, pesoKg, origem]
+      properties:
+        id: { type: string, format: uuid }
+        data: { type: string, format: date, description: "Dia da pesagem." }
+        pesoKg: { type: number }
+        observacao: { type: string }
+        quem: { type: string, description: "Primeiro nome de quem pesou na família, ou o nome da clínica." }
+        origem: { type: string, enum: [FAMILIA, EMPRESA], description: "EMPRESA quando a clínica pesou no atendimento; muda a cor do ponto na curva." }
     Refeicao:
       type: object
       properties:
@@ -5443,10 +7316,14 @@ components:
       type: object
       properties:
         data: { type: string, format: date-time }
-        tipo: { type: string, enum: [VACINACAO, EXAME, TRATAMENTO, EVENTO, ATENDIMENTO, FOTO] }
+        tipo: { type: string, enum: [VACINACAO, EXAME, TRATAMENTO, EVENTO, ATENDIMENTO, FOTO, SINTOMA] }
         titulo: { type: string }
         referenciaId: { type: string, format: uuid }
         imagemUrl: { type: string, format: uri, description: "Foto do álbum (tipo FOTO, só para a família)." }
+        valor: { type: number, description: "Atendimento: total cobrado (para a família e a empresa que atendeu)." }
+        pago: { type: number, description: "Atendimento: quanto já foi pago." }
+        agendamentoId: { type: string, format: uuid, description: "Atendimento: o agendamento, para abrir o atendimento ou pagar." }
+        detalhe: { type: string, description: "Atendimento: os procedimentos realizados." }
     EventoEntrada:
       type: object
       required: [titulo, tipo, dataHoraInicio]
@@ -5469,6 +7346,18 @@ components:
             confirmado:
               type: boolean
               description: Só em agendamentos com empresa; o responsável já confirmou a presença.
+            remarcadoDe:
+              type: string
+              format: date-time
+              description: >-
+                Agendamento que a empresa remarcou e espera o aceite do tutor: o horário anterior.
+                O app mostra Aceitar e Não posso.
+            estadia: { type: boolean, description: "Hospedagem ou creche, com diário." }
+            entradaEm: { type: string, format: date-time }
+            saidaEm: { type: string, format: date-time }
+            situacaoPagamento: { $ref: '#/components/schemas/SituacaoConta' }
+            saldo: { type: number, description: "O que falta pagar pelo app (antes, no dia ou depois)." }
+            pagamentoAntecipado: { type: boolean, description: "A empresa pede o pagamento antes do horário." }
     DespesaEntrada:
       type: object
       required: [descricao, valor, data, categoriaId]
@@ -5494,8 +7383,29 @@ components:
           type: string
           enum: [CONSULTA, EXAME, CIRURGIA, VACINACAO, BANHO_TOSA, HOSPEDAGEM, PET_SITTER, CRECHE, OUTRO]
         preco: { type: number, minimum: 0 }
-        duracaoMinutos: { type: integer, minimum: 5 }
+        duracaoMinutos:
+          type: integer
+          minimum: 5
+          description: Na cobrança por diária, o período de cada diária da creche (na hospedagem, a diária é a noite).
+        cobranca: { $ref: '#/components/schemas/CobrancaServico' }
         ativo: { type: boolean, default: true }
+        recursosExigidos:
+          type: array
+          maxItems: 5
+          description: Salas e equipamentos ocupados ao mesmo tempo, além da sala escolhida (ex. aparelho de anestesia).
+          items: { type: string, format: uuid }
+        horaEntrada:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: "Diária: entrada a partir de (check-in). Com a saída, o tutor escolhe só o dia; sem as duas, escolhe a hora de chegada."
+        horaSaida:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: "Diária: saída até (check-out). Depois da entrada, no mesmo dia (creche); antes, no dia seguinte (hotel). Na creche, a turma do pet manda no horário."
+    CobrancaServico:
+      type: string
+      enum: [POR_ATENDIMENTO, POR_DIARIA]
+      description: Por atendimento (consulta, banho) ou por diária (hospedagem e creche, que viram estadia). Sem ela, hospedagem e creche são por diária.
     Servico:
       allOf:
         - $ref: '#/components/schemas/ServicoEntrada'
@@ -5527,10 +7437,13 @@ components:
         horarioFuncionamento: { type: string }
         formasPagamento: { type: array, items: { type: string } }
         politicaCancelamento: { type: string }
+        fazEntrega: { type: boolean, description: "A própria loja entrega os produtos (nunca o Jaguara)." }
+        regrasEntrega: { type: string, description: "Bairros, taxa e prazo da entrega da loja." }
+        pagamentoAntecipado: { type: boolean, description: "A empresa pede o pagamento pelo app antes do horário." }
         distanciaKm: { type: number, description: "Distância em linha reta até o tutor, na busca por perto." }
         notaMedia: { type: number, description: "Média das avaliações, com uma casa." }
         totalAvaliacoes: { type: integer }
-        precoAPartirDe: { type: number, description: "Menor preço entre os serviços ativos, em reais." }
+        precoAPartirDe: { type: number, description: "Menor preço entre os serviços ativos pagos, em reais (serviço gratuito não conta)." }
     PaginaEmpresas:
       type: object
       properties:
@@ -5593,7 +7506,14 @@ components:
         nome: { type: string }
         tipo:
           type: string
-          enum: [SALA, EQUIPAMENTO, BAIA, VEICULO, OUTRO]
+          enum: [SALA, EQUIPAMENTO, BAIA, VEICULO, OUTRO, TURMA]
+          description: "TURMA é a turma da creche: tem vagas, horário por dia da semana (horários de atuação) e os pets dela."
+        capacidade:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 1
+          description: Quantos pets cabem ao mesmo tempo numa estadia. Baias, turmas e espaços com mais de uma vaga recebem estadias.
         ativo: { type: boolean, default: true }
     Recurso:
       allOf:
@@ -5610,7 +7530,10 @@ components:
           type: string
           enum: [SEGUNDA, TERCA, QUARTA, QUINTA, SEXTA, SABADO, DOMINGO]
         horaInicio: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
-        horaFim: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+        horaFim:
+          type: string
+          pattern: '^[0-2][0-9]:[0-5][0-9]$'
+          description: Antes do início, ou igual a ele, é plantão (UC-24 FA7) e termina no dia seguinte; igual ao início, 24 horas.
         funcionarioId: { type: string, format: uuid }
         recursoId: { type: string, format: uuid }
       oneOf:
@@ -5633,6 +7556,20 @@ components:
         pet: { type: string, description: Nome do pet (na listagem). }
         tutor: { type: string, description: Nome do tutor (na listagem). }
         observacoes: { type: string, description: Observações do tutor ao pedir (na listagem). }
+        diarias: { type: integer, description: Estadia - as diárias pedidas. }
+        adicionais:
+          type: array
+          description: >-
+            Serviços pedidos junto: no atendimento, em seguida, na mesma visita; na estadia, durante
+            ela, no horário que a empresa escolhe ao aceitar.
+          items:
+            type: object
+            properties:
+              servicoId: { type: string, format: uuid }
+              nome: { type: string }
+              duracaoMinutos: { type: integer }
+              preco: { type: number }
+        valorEstimado: { type: number, description: "Preço do serviço (todas as diárias na estadia) mais os adicionais, pela tabela de hoje; pacote e plano podem baixar." }
     HistoricoSolicitacao:
       type: object
       required: [dataHora, statusNovo, autor]
@@ -5644,10 +7581,21 @@ components:
         descricao: { type: string }
     DetalheSolicitacao:
       type: object
-      required: [id, status, dataHoraDesejada, servico, empresa, pet, podeCancelar, historico]
+      required: [id, status, dataHoraDesejada, servico, empresa, pet, adicionais, podeCancelar, historico]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/StatusSolicitacao' }
+        diarias: { type: integer, description: "Estadia: as diárias pedidas (os adicionais são durante ela)." }
+        adicionais:
+          type: array
+          description: Serviços pedidos para depois do principal, na mesma visita (na estadia, durante ela).
+          items:
+            type: object
+            required: [nome, duracaoMinutos, preco]
+            properties:
+              nome: { type: string }
+              duracaoMinutos: { type: integer }
+              preco: { type: number }
         dataHoraDesejada: { type: string, format: date-time }
         observacoes: { type: string }
         motivoRecusa: { type: string }
@@ -5694,7 +7642,36 @@ components:
         petId: { type: string, format: uuid }
         dataHoraInicio: { type: string, format: date-time }
         profissionalId: { type: string, format: uuid }
-        recursoId: { type: string, format: uuid }
+        recursoId:
+          type: string
+          format: uuid
+          description: Na estadia, a sala, baia ou turma; sem ela, a turma do pet (creche) ou a primeira com vaga.
+        profissionaisExtras:
+          type: array
+          maxItems: 4
+          description: Profissionais a mais no mesmo intervalo (cirurgia com anestesista, tosa a quatro mãos).
+          items: { type: string, format: uuid }
+        recursosExtras:
+          type: array
+          maxItems: 5
+          description: Recursos a mais no mesmo intervalo, além dos que o serviço já exige.
+          items: { type: string, format: uuid }
+        diarias:
+          type: integer
+          minimum: 1
+          maximum: 60
+          description: Serviço por diária - quantas diárias. Um pacote do pet com diárias sobrando paga a estadia (preço zero).
+        adicionais:
+          type: array
+          maxItems: 5
+          description: Serviços feitos em seguida, na mesma visita, cada um com quem faz.
+          items:
+            type: object
+            required: [servicoId]
+            properties:
+              servicoId: { type: string, format: uuid }
+              profissionalId: { type: string, format: uuid }
+              recursoId: { type: string, format: uuid }
     Agendamento:
       allOf:
         - $ref: '#/components/schemas/AgendamentoEntrada'
@@ -5712,6 +7689,18 @@ components:
               type: string
               format: date-time
               description: Quando um responsável confirmou a presença pelo lembrete.
+            remarcadoDe:
+              type: string
+              format: date-time
+              description: >-
+                Remarcado pela empresa e esperando o tutor aceitar no app (só quando o pet tem
+                tutor com conta): o horário anterior. Some quando o tutor responde.
+            estadia: { type: boolean, description: "Hospedagem ou creche: ocupa uma vaga e tem entrada e saída de fato." }
+            entradaEm: { type: string, format: date-time, description: "Entrada (check-in) registrada pela empresa." }
+            saidaEm: { type: string, format: date-time, description: "Saída (check-out) registrada pela empresa." }
+            pacoteId: { type: string, format: uuid, description: "A estadia saiu por este pacote de diárias." }
+            visitaId: { type: string, format: uuid, description: "Marcado junto com outros serviços, na mesma ida do pet." }
+            assinaturaClienteId: { type: string, format: uuid, description: "Coberto pelo plano mensal do cliente (preço zero)." }
     AtendimentoEntrada:
       type: object
       required: [procedimentosRealizados, itens]
@@ -5723,17 +7712,29 @@ components:
           minItems: 1
           items:
             type: object
-            required: [servicoId, quantidade]
+            required: [quantidade]
+            description: Um serviço ou um produto vendido no atendimento (a conta junta os dois). Produto com estoque controlado sai do estoque.
             properties:
               servicoId: { type: string, format: uuid }
+              produtoId: { type: string, format: uuid }
               quantidade: { type: integer, minimum: 1 }
               observacao: { type: string }
+            oneOf:
+              - required: [servicoId]
+              - required: [produtoId]
         atendidoEm:
           type: string
           format: date-time
           description: >-
             Quando o pet foi atendido de fato (não futuro, não antes do dia agendado). Sem ele, vale
             o horário agendado ou agora, se o pet chegou antes.
+        pesoKg:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 200
+          description: >-
+            Peso do pet pesado no atendimento (opcional). Entra na curva de peso do tutor, com a
+            marca da clínica, e troca o peso do mesmo dia.
     Atendimento:
       type: object
       properties:
@@ -5751,10 +7752,11 @@ components:
             type: object
             properties:
               servicoId: { type: string, format: uuid }
+              produtoId: { type: string, format: uuid, description: "Produto vendido no atendimento." }
               quantidade: { type: integer }
               valorUnitario:
                 type: number
-                description: Preço contratado para o serviço agendado (RN27); preço atual para extras.
+                description: Preço contratado para o serviço agendado (RN27); preço atual para extras e produtos.
               observacao: { type: string }
     Funcionario:
       type: object
@@ -5786,6 +7788,7 @@ components:
         status: { $ref: '#/components/schemas/StatusChamado' }
         dataAbertura: { type: string, format: date-time }
         dataFechamento: { type: string, format: date-time }
+        respostaSuporte: { type: string, description: "Última mensagem do suporte (pergunta ou solução), na lista de quem abriu." }
     ChamadoResumo:
       allOf:
         - $ref: '#/components/schemas/Chamado'
@@ -5851,7 +7854,8 @@ components:
           items: { type: string }
     MetodoPagamento:
       type: string
-      enum: [CARTAO_CREDITO, CARTAO_DEBITO, PIX, BOLETO]
+      enum: [CARTAO_CREDITO, CARTAO_DEBITO, PIX, BOLETO, DINHEIRO, MERCADO_PAGO]
+      description: MERCADO_PAGO enquanto o tutor não pagou na página; na confirmação vira o meio real. DINHEIRO só no recebimento no local.
     StatusPagamento:
       type: string
       enum: [PENDENTE, ACEITO, CANCELADO, RECUSADO]
@@ -5865,22 +7869,10 @@ components:
         metodo: { $ref: '#/components/schemas/MetodoPagamento' }
         status: { $ref: '#/components/schemas/StatusPagamento' }
         dataConfirmacao: { type: string, format: date-time }
-        agendamentoId: { type: string, format: uuid }
-        qrCode:
+        urlPagamento:
           type: string
-          description: PIX copia e cola, só na resposta da criação.
-        boleto:
-          type: object
-          description: Boleto emitido, só na resposta da criação.
-          required: [url, linhaDigitavel, vencimento]
-          properties:
-            url: { type: string, format: uri, description: Link para abrir ou imprimir o boleto. }
-            linhaDigitavel: { type: string }
-            vencimento: { type: string, format: date-time }
-        motivoRecusa:
-          type: string
-          description: Motivo da recusa em linguagem do tutor, só quando RECUSADO.
-        notaFiscalUrl: { type: string, format: uri }
+          format: uri
+          description: Página do Mercado Pago onde o tutor paga, enquanto o pagamento está PENDENTE.
     PagamentoDetalhado:
       type: object
       required: [id, codigoTransacao, valor, dataHora, metodo, status, descricao, contraparte, podeReembolsar]
@@ -5892,7 +7884,6 @@ components:
         metodo: { $ref: '#/components/schemas/MetodoPagamento' }
         status: { $ref: '#/components/schemas/StatusPagamento' }
         dataConfirmacao: { type: string, format: date-time }
-        agendamentoId: { type: string, format: uuid }
         descricao: { type: string, description: 'Serviço pago ou "Assinatura PANTERA".' }
         contraparte: { type: string, description: Empresa para o tutor; tutor para a empresa. }
         pet: { type: string }
@@ -5902,7 +7893,358 @@ components:
             status: { type: string, enum: [EM_ANALISE, APROVADO, NEGADO] }
             motivo: { type: string }
             dataSolicitacao: { type: string, format: date-time }
+            resposta: { type: string, description: "Resposta da empresa (obrigatória ao negar)." }
+            dataAnalise: { type: string, format: date-time }
         podeReembolsar: { type: boolean }
+        podeResponderReembolso: { type: boolean, description: "Para a empresa: o pedido de reembolso espera a resposta." }
+        noLocal: { type: boolean, description: "Recebido no local pela equipe." }
+        registradoPor: { type: string, description: "Quem marcou o recebimento no local." }
+        justificativa: { type: string, description: "Por que não há comprovante." }
+        temComprovante: { type: boolean }
+    ItemCompartilhado:
+      type: object
+      description: >-
+        Um registro de uma seção do link: vacinas (nomeVacina, dataAplicacao, dataProximaDose,
+        responsavelAplicacao), exames (tipoExame, dataRealizacao, laboratorio, resultado), medicamentos
+        (medicamento, dosagem, viaAdministracao, intervaloHoras, dataInicio, dataFim, status), alergias
+        (tipo, descricao, gravidade), rotinas (titulo, regra), alimentacao (alimento, metaDiariaGramas,
+        limiteDiarioGramas, refeicoesPorDia) ou peso (data, pesoKg).
+      properties:
+        nomeVacina: { type: string }
+        dataAplicacao: { type: string, format: date }
+        dataProximaDose: { type: string, format: date }
+        responsavelAplicacao: { type: string }
+        tipoExame: { type: string }
+        dataRealizacao: { type: string, format: date }
+        laboratorio: { type: string }
+        resultado: { type: string }
+        medicamento: { type: string }
+        dosagem: { type: string }
+        viaAdministracao: { type: string }
+        intervaloHoras: { type: integer }
+        dataInicio: { type: string, format: date }
+        dataFim: { type: string, format: date }
+        status: { type: string, enum: [ATIVO, FINALIZADO, SUSPENSO] }
+        tipo: { type: string, enum: [ALERGIA, RESTRICAO_ALIMENTAR, RESTRICAO_MEDICAMENTOSA, OUTRA] }
+        descricao: { type: string }
+        gravidade: { type: string, enum: [LEVE, MODERADA, GRAVE] }
+        titulo: { type: string }
+        regra: { type: string }
+        alimento: { type: string }
+        metaDiariaGramas: { type: number }
+        limiteDiarioGramas: { type: number }
+        refeicoesPorDia: { type: integer }
+        data: { type: string, format: date }
+        pesoKg: { type: number }
+    StatusAssinaturaCliente:
+      type: string
+      enum: [PENDENTE, ATIVA, ATRASADA, CANCELADA]
+      description: ATRASADA quando a mensalidade do mês não foi paga (aparece em "A pagar").
+    PlanoClienteEntrada:
+      type: object
+      required: [nome, valorMensal, itens]
+      properties:
+        nome: { type: string, maxLength: 120 }
+        descricao: { type: string, maxLength: 500 }
+        valorMensal: { type: number, minimum: 0 }
+        ativo: { type: boolean }
+        itens:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [servicoId, quantidadeMes]
+            properties:
+              servicoId: { type: string, format: uuid }
+              quantidadeMes: { type: integer, minimum: 1, maximum: 31 }
+    PlanoCliente:
+      type: object
+      required: [id, empresaId, nome, valorMensal, ativo, itens, cobrancaAutomatica]
+      properties:
+        id: { type: string, format: uuid }
+        empresaId: { type: string, format: uuid }
+        nome: { type: string }
+        descricao: { type: string }
+        valorMensal: { type: number }
+        ativo: { type: boolean }
+        cobrancaAutomatica: { type: boolean, description: "O tutor pode assinar com cobrança automática no cartão." }
+        assinantes: { type: integer, description: "Só para a empresa: pets que assinam." }
+        itens:
+          type: array
+          items:
+            type: object
+            required: [servicoId, servico, quantidadeMes]
+            properties:
+              servicoId: { type: string, format: uuid }
+              servico: { type: string }
+              quantidadeMes: { type: integer }
+    AssinaturaCliente:
+      type: object
+      required: [id, planoId, plano, empresaId, empresa, petId, pet, status, automatica, valorMensal, criadoEm, usos]
+      properties:
+        id: { type: string, format: uuid }
+        planoId: { type: string, format: uuid }
+        plano: { type: string }
+        empresaId: { type: string, format: uuid }
+        empresa: { type: string }
+        petId: { type: string, format: uuid }
+        pet: { type: string }
+        status: { $ref: '#/components/schemas/StatusAssinaturaCliente' }
+        automatica: { type: boolean }
+        urlAutorizacao: { type: string, format: uri, description: "Onde o tutor autoriza a cobrança automática, enquanto pendente." }
+        valorMensal: { type: number }
+        periodoAte: { type: string, format: date-time }
+        criadoEm: { type: string, format: date-time }
+        usos:
+          type: array
+          items:
+            type: object
+            required: [servicoId, servico, total, usados]
+            properties:
+              servicoId: { type: string, format: uuid }
+              servico: { type: string }
+              total: { type: integer }
+              usados: { type: integer }
+    FinanceiroPlataforma:
+      type: object
+      required: [modo, mes, pantera, enterprise, empresas, assinaturas]
+      properties:
+        modo: { type: string, enum: [SIMULADO, REAL] }
+        mes: { type: string }
+        pantera:
+          type: object
+          required: [precoMensal, ativos, automaticos, receitaMes]
+          properties:
+            precoMensal: { type: number }
+            ativos: { type: integer }
+            automaticos: { type: integer }
+            receitaMes: { type: number }
+        enterprise:
+          type: object
+          required: [planos, receitaMensalPrevista]
+          properties:
+            receitaMensalPrevista: { type: number }
+            planos:
+              type: array
+              items:
+                type: object
+                required: [plano, nome, precoMensal, ativas, emTeste, atrasadas]
+                properties:
+                  plano: { type: string }
+                  nome: { type: string }
+                  precoMensal: { type: number }
+                  ativas: { type: integer }
+                  emTeste: { type: integer }
+                  atrasadas: { type: integer }
+        empresas:
+          type: object
+          required: [recebidoPeloApp, taxaPercentual, taxaEstimada]
+          properties:
+            recebidoPeloApp: { type: number }
+            taxaPercentual: { type: number }
+            taxaEstimada: { type: number }
+        assinaturas:
+          type: array
+          items:
+            type: object
+            required: [tipo, id, nome, email, plano, status, valorMensal, renovacaoAutomatica, desde]
+            properties:
+              tipo: { type: string, enum: [PANTERA, ENTERPRISE] }
+              id: { type: string, format: uuid }
+              nome: { type: string }
+              email: { type: string }
+              plano: { type: string }
+              status: { type: string }
+              valorMensal: { type: number }
+              renovacaoAutomatica: { type: boolean }
+              fimPeriodo: { type: string, format: date }
+              desde: { type: string, format: date }
+    ConfiguracaoPagamento:
+      type: object
+      required: [origem, simulado, temAccessToken, temWebhookSegredo, temClientSecret, taxaPlataforma, assinaturasNaConta]
+      properties:
+        origem: { type: string, enum: [ADMINISTRACAO, SERVIDOR, NENHUMA] }
+        simulado: { type: boolean }
+        contaNome: { type: string }
+        contaId: { type: string }
+        temAccessToken: { type: boolean }
+        temWebhookSegredo: { type: boolean }
+        clientId: { type: string }
+        temClientSecret: { type: boolean }
+        taxaPlataforma: { type: number }
+        urlWebhook: { type: string, format: uri }
+        urlRetornoEmpresas: { type: string, format: uri }
+        assinaturasNaConta:
+          type: object
+          required: [pantera, enterprise]
+          properties:
+            pantera: { type: integer }
+            enterprise: { type: integer }
+        atualizadoEm: { type: string, format: date-time }
+        configuradaPor: { type: string }
+    ArquivoFoto:
+      type: object
+      required: [nomeArquivo, tamanhoBytes]
+      description: Foto em JPG, PNG, WEBP ou HEIC, até 8 MB.
+      properties:
+        nomeArquivo: { type: string, maxLength: 255 }
+        tamanhoBytes: { type: integer, minimum: 1 }
+    SituacaoConta:
+      type: string
+      enum: [PAGA, PARCIAL, A_PAGAR, SEM_VALOR]
+      description: PARCIAL quando parte foi paga (por exemplo, adiantado ou no local) e faltam adicionais.
+    TipoConta:
+      type: string
+      enum: [ATENDIMENTO, PEDIDO, PACOTE, PLANO]
+    Conta:
+      type: object
+      required: [tipo, id, descricao, empresa, empresaId, data, total, pago, saldo, situacao, pagavelNoApp]
+      properties:
+        tipo: { $ref: '#/components/schemas/TipoConta' }
+        id: { type: string, format: uuid, description: "Id do agendamento, do pedido ou do pacote." }
+        descricao: { type: string }
+        empresa: { type: string }
+        empresaId: { type: string, format: uuid }
+        cliente: { type: string }
+        pet: { type: string }
+        data: { type: string, format: date-time }
+        total: { type: number }
+        pago: { type: number }
+        saldo: { type: number }
+        situacao: { $ref: '#/components/schemas/SituacaoConta' }
+        pagavelNoApp: { type: boolean, description: "O tutor paga pelo app (a empresa recebe pelo Mercado Pago); senão, paga no local." }
+    CategoriaProduto:
+      type: string
+      enum: [ALIMENTACAO, PETISCO, HIGIENE, ACESSORIO, BRINQUEDO, MEDICAMENTO, OUTRO]
+    ProdutoEntrada:
+      type: object
+      required: [nome, categoria, preco]
+      properties:
+        nome: { type: string, maxLength: 120 }
+        descricao: { type: string, maxLength: 2000 }
+        categoria: { $ref: '#/components/schemas/CategoriaProduto' }
+        preco: { type: number, minimum: 0 }
+        estoque: { type: [integer, 'null'], minimum: 0, description: "Sem valor, a empresa não controla o estoque pelo Jaguara. No cadastro é o saldo inicial; mudar depois registra uma contagem no histórico." }
+        estoqueMinimo: { type: [integer, 'null'], minimum: 0, description: "Com o estoque neste número ou abaixo, o produto aparece como estoque baixo." }
+        ativo: { type: boolean, default: true }
+    Produto:
+      type: object
+      required: [id, empresaId, nome, categoria, preco, disponivel, ativo]
+      properties:
+        id: { type: string, format: uuid }
+        empresaId: { type: string, format: uuid }
+        empresa: { type: string, description: "Nome da loja." }
+        nome: { type: string }
+        descricao: { type: string }
+        categoria: { $ref: '#/components/schemas/CategoriaProduto' }
+        preco: { type: number }
+        estoque: { type: integer }
+        estoqueMinimo: { type: integer, description: "Só para a própria empresa." }
+        estoqueBaixo: { type: boolean, description: "Só para a própria empresa: o saldo chegou no mínimo." }
+        disponivel: { type: boolean, description: "Com estoque controlado e zerado, aparece esgotado." }
+        ativo: { type: boolean }
+        fotoUrl: { type: string, format: uri }
+    MovimentoEstoqueEntrada:
+      type: object
+      required: [tipo, quantidade]
+      properties:
+        tipo: { type: string, enum: [ENTRADA, SAIDA, CONTAGEM] }
+        quantidade: { type: integer, minimum: 0, maximum: 1000000, description: "Entrada e saída: quantas unidades. Contagem: quantas há na prateleira." }
+        motivo: { type: string, maxLength: 200, description: "Obrigatório na saída." }
+    MovimentoEstoque:
+      type: object
+      required: [id, tipo, quantidade, saldo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [ENTRADA, SAIDA, CONTAGEM, VENDA, RESERVA, DEVOLUCAO] }
+        quantidade: { type: integer, description: "Com sinal: + entrou, - saiu." }
+        saldo: { type: integer, description: "Saldo depois da movimentação." }
+        motivo: { type: string }
+        quem: { type: string }
+        criadoEm: { type: string, format: date-time }
+        pedido: { type: string, description: "Código do pedido (reserva, balcão ou devolução)." }
+        agendamentoId: { type: string, format: uuid, description: "Atendimento em que foi vendido." }
+    EstoqueDoProduto:
+      type: object
+      required: [produtoId, nome, movimentos]
+      properties:
+        produtoId: { type: string, format: uuid }
+        nome: { type: string }
+        saldo: { type: integer, description: "Vazio: sem controle de estoque." }
+        estoqueMinimo: { type: integer }
+        movimentos:
+          type: array
+          items: { $ref: '#/components/schemas/MovimentoEstoque' }
+    StatusPedido:
+      type: string
+      enum: [RESERVADO, SEPARADO, ENTREGUE, CANCELADO]
+    ItemPedidoEntrada:
+      type: object
+      required: [produtoId, quantidade]
+      properties:
+        produtoId: { type: string, format: uuid }
+        quantidade: { type: integer, minimum: 1, maximum: 999 }
+    Pedido:
+      type: object
+      required: [id, codigo, status, entrega, total, criadoEm, empresaId, empresa, itens, pago, saldo, situacaoPagamento]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string, description: "Código curto para falar no balcão." }
+        status: { $ref: '#/components/schemas/StatusPedido' }
+        entrega: { type: string, enum: [RETIRADA, ENTREGA_DA_LOJA] }
+        enderecoEntrega: { type: string }
+        observacao: { type: string }
+        total: { type: number }
+        criadoEm: { type: string, format: date-time }
+        empresaId: { type: string, format: uuid }
+        empresa: { type: string }
+        cliente: { type: string }
+        pet: { type: string }
+        itens:
+          type: array
+          items:
+            type: object
+            required: [produtoId, nome, quantidade, valorUnitario]
+            properties:
+              produtoId: { type: string, format: uuid }
+              nome: { type: string }
+              quantidade: { type: integer }
+              valorUnitario: { type: number }
+              fotoUrl: { type: string, format: uri }
+        pago: { type: number }
+        saldo: { type: number }
+        situacaoPagamento: { $ref: '#/components/schemas/SituacaoConta' }
+    RegistroDiario:
+      type: object
+      required: [id, texto, autor, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        texto: { type: string }
+        fotoUrl: { type: string, format: uri }
+        autor: { type: string }
+        criadoEm: { type: string, format: date-time }
+    Pacote:
+      type: object
+      required: [id, petId, pet, servicoId, servico, empresaId, empresa, diariasTotal, diariasUsadas, diariasRestantes, valor, cancelado, criadoEm, pago, saldo, situacaoPagamento]
+      properties:
+        id: { type: string, format: uuid }
+        petId: { type: string, format: uuid }
+        pet: { type: string }
+        servicoId: { type: string, format: uuid }
+        servico: { type: string }
+        empresaId: { type: string, format: uuid }
+        empresa: { type: string }
+        diariasTotal: { type: integer }
+        diariasUsadas: { type: integer, description: "Inclui as reservadas em estadias marcadas; voltam se a estadia for cancelada." }
+        diariasRestantes: { type: integer }
+        valor: { type: number }
+        validoAte: { type: string, format: date }
+        cancelado: { type: boolean }
+        criadoEm: { type: string, format: date-time }
+        pago: { type: number }
+        saldo: { type: number }
+        situacaoPagamento: { $ref: '#/components/schemas/SituacaoConta' }
     Notificacao:
       type: object
       properties:
@@ -5919,8 +8261,13 @@ components:
         tipoEvento:
           type: string
           enum: [CONSULTA, VACINA, MEDICAMENTO, EXAME, CIRURGIA, BANHO_TOSA, HOSPEDAGEM, COMPROMISSO, OUTRO]
-        canal: { type: string, enum: [PUSH, EMAIL, SMS] }
-        antecedenciaMinutos: { type: integer }
+        canais:
+          type: array
+          items: { type: string, enum: [PUSH, EMAIL, SMS] }
+        antecedencias:
+          type: array
+          description: Minutos antes do compromisso, do aviso mais cedo para o mais tarde.
+          items: { type: integer }
         ativa: { type: boolean }
     Integracao:
       type: object
@@ -5961,6 +8308,7 @@ components:
         dataInicio: { type: string, format: date }
         dataFim: { type: string, format: date }
         precoMensal: { type: number }
+        renovacaoAutomatica: { type: boolean, description: "Renova sozinha todo mês no cartão (assinatura do Mercado Pago)." }
     TipoConversa:
       type: string
       enum: [EMPRESA, ASSISTENTE_VIRTUAL]

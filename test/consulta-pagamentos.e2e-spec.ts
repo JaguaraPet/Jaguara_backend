@@ -145,6 +145,66 @@ describe('UC-45 · Consulta de pagamentos e reembolso (API)', () => {
     ).expect(409);
   });
 
+  it('deve deixar a empresa responder: negar pede explicação, aprovar devolve e avisa o tutor', async () => {
+    await como(
+      tokenEmpresa,
+      http()
+        .post(`/v1/pagamentos/${aceito}/reembolsos/resposta`)
+        .send({ aprovar: false, resposta: 'não' }),
+    ).expect(422);
+    // O tutor não responde ao próprio pedido.
+    await como(
+      tokenAna,
+      http()
+        .post(`/v1/pagamentos/${aceito}/reembolsos/resposta`)
+        .send({ aprovar: true }),
+    ).expect(403);
+    const lista = (
+      await como(tokenEmpresa, http().get('/v1/pagamentos')).expect(200)
+    ).body as {
+      id: string;
+      podeResponderReembolso?: boolean;
+    }[];
+    expect(lista.find((p) => p.id === aceito)?.podeResponderReembolso).toBe(
+      true,
+    );
+    const r = await como(
+      tokenEmpresa,
+      http()
+        .post(`/v1/pagamentos/${aceito}/reembolsos/resposta`)
+        .send({ aprovar: true, resposta: 'Desculpe pelo cancelamento.' }),
+    ).expect(201);
+    expect(r.body).toMatchObject({
+      status: 'CANCELADO',
+      reembolso: {
+        status: 'APROVADO',
+        resposta: 'Desculpe pelo cancelamento.',
+      },
+      podeResponderReembolso: false,
+    });
+    const aviso = await prisma.notificacao.findFirst({
+      where: { origemTipo: 'PAGAMENTO', origemId: aceito },
+    });
+    expect(aviso).toMatchObject({ titulo: 'Reembolso aprovado' });
+    // Respondido não se responde de novo.
+    await como(
+      tokenEmpresa,
+      http()
+        .post(`/v1/pagamentos/${aceito}/reembolsos/resposta`)
+        .send({ aprovar: true }),
+    ).expect(409);
+    // O tutor vê a resposta.
+    const doTutor = (
+      await como(tokenAna, http().get(`/v1/pagamentos/${aceito}`)).expect(200)
+    ).body as {
+      reembolso: { status: string; resposta: string };
+    };
+    expect(doTutor.reembolso).toMatchObject({
+      status: 'APROVADO',
+      resposta: 'Desculpe pelo cancelamento.',
+    });
+  });
+
   it('CT-45-02: deve recusar o reembolso de pagamento pendente', async () => {
     const r = await como(
       tokenAna,

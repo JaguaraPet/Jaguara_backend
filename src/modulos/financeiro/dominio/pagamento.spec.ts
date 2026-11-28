@@ -1,7 +1,7 @@
 import {
   assinaturaValida,
   assinaturaWebhook,
-  motivoRecusa,
+  metodoDoGateway,
   podeMudar,
   statusDoGateway,
 } from './pagamento';
@@ -27,12 +27,12 @@ describe('pagamento (UC-44, RN39, RN36)', () => {
     expect(podeMudar('ACEITO', 'ACEITO')).toBe(false);
   });
 
-  it('CT-44-02: deve explicar a recusa ao tutor', () => {
-    expect(motivoRecusa('cc_rejected_insufficient_amount')).toBe(
-      'Saldo ou limite insuficiente.',
-    );
-    expect(motivoRecusa('outro')).toContain('Tente outro cartão');
-    expect(motivoRecusa()).toContain('PIX');
+  it('deve traduzir o meio que o tutor usou no Mercado Pago', () => {
+    expect(metodoDoGateway('credit_card')).toBe('CARTAO_CREDITO');
+    expect(metodoDoGateway('debit_card')).toBe('CARTAO_DEBITO');
+    expect(metodoDoGateway('ticket')).toBe('BOLETO');
+    expect(metodoDoGateway('bank_transfer')).toBe('PIX');
+    expect(metodoDoGateway('account_money')).toBe('MERCADO_PAGO');
   });
 
   it('deve aceitar só o webhook com a assinatura certa', () => {

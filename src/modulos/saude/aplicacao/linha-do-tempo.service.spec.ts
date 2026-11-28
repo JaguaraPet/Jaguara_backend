@@ -6,6 +6,8 @@ import type { PoliticaSaude } from './politica-saude';
 describe('LinhaDoTempoService (UC-35)', () => {
   it('CT-35-01: deve juntar os registros em ordem cronológica', async () => {
     const prisma = {
+      registroSintoma: { findMany: jest.fn().mockResolvedValue([]) },
+      fotoPet: { findMany: jest.fn().mockResolvedValue([]) },
       vacinacao: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -48,14 +50,28 @@ describe('LinhaDoTempoService (UC-35)', () => {
             id: 'a1',
             finalizadoEm: new Date('2026-05-05T15:00:00Z'),
             dataHoraInicio: new Date('2026-05-05T14:00:00Z'),
+            agendamentoId: 'ag1',
+            procedimentosRealizados: 'Banho com hidratação',
+            itemAtendimento: [
+              { quantidade: 1, valorUnitario: { toNumber: () => 60 } },
+              { quantidade: 2, valorUnitario: { toNumber: () => 15.5 } },
+            ],
             agendamento: {
-              servico: { nome: 'Banho', empresa: { nomeFantasia: 'Pet Shop' } },
+              pagamento: [{ valor: { toNumber: () => 50 } }],
+              servico: {
+                nome: 'Banho',
+                empresaId: 'e1',
+                empresa: { nomeFantasia: 'Pet Shop' },
+              },
             },
           },
           {
             id: 'a2',
             finalizadoEm: null,
             dataHoraInicio: new Date('2026-06-01T10:00:00Z'),
+            agendamentoId: null,
+            procedimentosRealizados: 'Consulta',
+            itemAtendimento: [],
             agendamento: null,
           },
         ]),
@@ -78,6 +94,31 @@ describe('LinhaDoTempoService (UC-35)', () => {
       'Atendimento',
       'Consulta',
     ]);
+    // Quem não é da família nem da empresa que atendeu não vê valor.
+    expect(
+      itens.find((i) => i.titulo === 'Banho em Pet Shop')?.valor,
+    ).toBeUndefined();
+    // A família vê o total, o que já pagou, o que foi feito e o agendamento (para pagar).
+    const daFamilia = await servico.consultar(
+      { sub: 't1', tipo: 'TUTOR' } as UsuarioAutenticado,
+      'p1',
+    );
+    expect(
+      daFamilia.find((i) => i.titulo === 'Banho em Pet Shop'),
+    ).toMatchObject({
+      valor: 91,
+      pago: 50,
+      agendamentoId: 'ag1',
+      detalhe: 'Banho com hidratação',
+    });
+    // A empresa que atendeu também vê.
+    const daEmpresa = await servico.consultar(
+      { sub: 'u1', tipo: 'EMPRESA', empresaId: 'e1' } as UsuarioAutenticado,
+      'p1',
+    );
+    expect(daEmpresa.find((i) => i.titulo === 'Banho em Pet Shop')?.valor).toBe(
+      91,
+    );
     // Datas sem hora ao meio-dia UTC, para não virarem o dia anterior em Brasília.
     expect(itens.find((i) => i.titulo === 'Vacina V10')?.data).toBe(
       '2026-03-01T12:00:00.000Z',
@@ -93,6 +134,7 @@ describe('LinhaDoTempoService (UC-35)', () => {
   it('não repete "Vacina" quando o nome já começa com a palavra', async () => {
     const vazio = { findMany: jest.fn().mockResolvedValue([]) };
     const prisma = {
+      registroSintoma: { findMany: jest.fn().mockResolvedValue([]) },
       vacinacao: {
         findMany: jest.fn().mockResolvedValue([
           {

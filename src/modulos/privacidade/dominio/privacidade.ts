@@ -41,6 +41,26 @@ export function aceiteVigente(
 }
 
 /** E-mail e identificadores que substituem os dados de quem pediu a exclusão. */
+/** Prazo de arrependimento da exclusão da conta da empresa. */
+export const DIAS_PARA_EXCLUIR = 30;
+
+/** Quando a exclusão pedida agora acontece. */
+export function dataDaExclusao(agora: Date): Date {
+  return new Date(agora.getTime() + DIAS_PARA_EXCLUIR * 86_400_000);
+}
+
+/** O nome digitado confere com o da empresa, sem diferenciar maiúsculas, acentos e espaços. */
+export function nomeConfere(digitado: string, nome: string): boolean {
+  const normal = (t: string) =>
+    t
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  return !!nome && normal(digitado) === normal(nome);
+}
+
 export function emailAnonimo(usuarioId: string): string {
   return `excluido-${usuarioId}@anonimo.jaguara`;
 }

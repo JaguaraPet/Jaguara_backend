@@ -43,7 +43,9 @@ export class DisparoNotificacoesService {
             mensagem: n.mensagem,
           });
         } else {
-          await this.push.enviar(n.destinatarioId, n.titulo, n.mensagem);
+          await this.push.enviar(n.destinatarioId, n.titulo, n.mensagem, {
+            notificacaoId: n.id,
+          });
         }
         await this.prisma.notificacao.updateMany({
           where: { id: n.id, status: 'AGENDADA' },

@@ -17,6 +17,8 @@ const empresa = {
     { categoria: 'VACINACAO' as const, preco: { toNumber: () => 90 } },
     { categoria: 'CONSULTA' as const, preco: { toNumber: () => 150 } },
     { categoria: 'CONSULTA' as const, preco: { toNumber: () => 120 } },
+    // Avaliação gratuita: não entra no "a partir de".
+    { categoria: 'CONSULTA' as const, preco: { toNumber: () => 0 } },
   ],
 };
 
@@ -74,6 +76,8 @@ describe('EmpresasPublicasService', () => {
           notaMedia: 4.5,
           totalAvaliacoes: 2,
           precoAPartirDe: 90,
+          fazEntrega: false,
+          pagamentoAntecipado: false,
         },
       ],
       total: 1,

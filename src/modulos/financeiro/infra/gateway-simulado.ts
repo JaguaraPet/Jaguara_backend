@@ -1,73 +1,74 @@
 import { randomInt } from 'node:crypto';
 import {
   GatewayPagamento,
-  MetodoPagamento,
-  SituacaoCobranca,
-  vencimentoBoleto,
+  NovoCheckout,
+  SituacaoPagamentoGateway,
 } from '../dominio/pagamento';
 
-/** Token de cartão de teste que o gateway simulado recusa (CT-44-02). */
-export const CARTAO_RECUSADO = 'cartao-teste-recusado';
-
 /**
- * Gateway usado sem credenciais (desenvolvimento e testes): guarda as cobranças em memória.
- * O PIX e o boleto ficam pendentes até `pagarPix`, como se o tutor pagasse no banco; o cartão de teste
- * `cartao-teste-recusado` é recusado e os demais são aprovados.
+ * Gateway sem conta Mercado Pago configurada (desenvolvimento, testes e demonstração): o
+ * pagamento é aprovado na hora, como PIX, e nenhum dinheiro de verdade circula.
  */
 export class GatewaySimulado implements GatewayPagamento {
   readonly nome = 'simulado';
-  private readonly cobrancas = new Map<string, SituacaoCobranca>();
-  private readonly porPagamento = new Map<string, string>();
+  private readonly pagamentos = new Map<string, SituacaoPagamentoGateway>();
+  /** Nos testes do webhook, a cobrança fica aberta até `pagar`, como se o tutor pagasse depois. */
+  aprovarNaHora = true;
 
-  criarCobranca(pedido: {
-    pagamentoId: string;
-    valor: number;
-    metodo: MetodoPagamento;
-    cartao?: { token: string };
-  }): Promise<SituacaoCobranca> {
-    // Mesma chave de idempotência, mesma cobrança.
-    const existente = this.porPagamento.get(pedido.pagamentoId);
-    if (existente) return Promise.resolve(this.cobrancas.get(existente)!);
-
-    const codigoTransacao = String(randomInt(1_000_000_000, 9_999_999_999));
-    const situacao: SituacaoCobranca =
-      pedido.metodo === 'PIX'
-        ? {
-            codigoTransacao,
-            status: 'PENDENTE',
-            detalhe: 'pending_waiting_transfer',
-            qrCode: `00020126580014br.gov.bcb.pix-SIMULADO-${codigoTransacao}-${pedido.valor.toFixed(2)}`,
-          }
-        : pedido.metodo === 'BOLETO'
-          ? {
-              codigoTransacao,
-              status: 'PENDENTE',
-              detalhe: 'pending_waiting_payment',
-              boleto: {
-                url: `https://boleto.simulado.invalid/${codigoTransacao}`,
-                linhaDigitavel: `23790.00009 ${codigoTransacao.slice(0, 5)}.${codigoTransacao.slice(5)}0 00000.000000 1 ${String(Math.round(pedido.valor * 100)).padStart(10, '0')}`,
-                vencimento: vencimentoBoleto(new Date()),
-              },
-            }
-          : pedido.cartao?.token === CARTAO_RECUSADO
-            ? {
-                codigoTransacao,
-                status: 'RECUSADO',
-                detalhe: 'cc_rejected_insufficient_amount',
-              }
-            : { codigoTransacao, status: 'ACEITO', detalhe: 'accredited' };
-    this.cobrancas.set(codigoTransacao, situacao);
-    this.porPagamento.set(pedido.pagamentoId, codigoTransacao);
-    return Promise.resolve(situacao);
+  criarCheckout(c: NovoCheckout) {
+    const situacao: SituacaoPagamentoGateway = {
+      codigoTransacao: String(randomInt(1_000_000_000, 9_999_999_999)),
+      referencia: c.pagamentoId,
+      status: this.aprovarNaHora ? 'ACEITO' : 'PENDENTE',
+      metodo: 'PIX',
+      detalhe: this.aprovarNaHora ? 'accredited' : 'pending_waiting_transfer',
+    };
+    this.pagamentos.set(situacao.codigoTransacao, situacao);
+    return Promise.resolve(
+      this.aprovarNaHora
+        ? { aprovado: situacao }
+        : {
+            urlPagamento: `https://pagamento.simulado.invalid/${situacao.codigoTransacao}`,
+          },
+    );
   }
 
-  consultar(codigoTransacao: string): Promise<SituacaoCobranca | null> {
-    return Promise.resolve(this.cobrancas.get(codigoTransacao) ?? null);
+  consultar(codigoTransacao: string) {
+    return Promise.resolve(this.pagamentos.get(codigoTransacao) ?? null);
   }
 
-  /** Simula o tutor pagando o PIX ou o boleto no banco. */
-  pagarPix(codigoTransacao: string) {
-    const cobranca = this.cobrancas.get(codigoTransacao);
-    if (cobranca) cobranca.status = 'ACEITO';
+  buscarPorReferencia(pagamentoId: string) {
+    const lista = [...this.pagamentos.values()].filter(
+      (p) => p.referencia === pagamentoId,
+    );
+    return Promise.resolve(
+      lista.find((p) => p.status === 'ACEITO') ?? lista.at(-1) ?? null,
+    );
+  }
+
+  /** Sem dinheiro de verdade: o pagamento simulado só passa a constar como devolvido. */
+  estornar(codigoTransacao: string) {
+    const p = this.pagamentos.get(codigoTransacao);
+    if (p) {
+      p.status = 'CANCELADO';
+      p.detalhe = 'refunded';
+    }
+    return Promise.resolve();
+  }
+
+  /** Simula o tutor pagando (ou tendo o cartão recusado) na página; devolve o id do pagamento. */
+  pagar(
+    pagamentoId: string,
+    status: 'ACEITO' | 'RECUSADO' = 'ACEITO',
+  ): string | undefined {
+    const p = [...this.pagamentos.values()]
+      .reverse()
+      .find((x) => x.referencia === pagamentoId);
+    if (!p) return undefined;
+    p.status = status;
+    p.metodo = status === 'ACEITO' ? 'PIX' : 'CARTAO_CREDITO';
+    p.detalhe =
+      status === 'ACEITO' ? 'accredited' : 'cc_rejected_insufficient_amount';
+    return p.codigoTransacao;
   }
 }

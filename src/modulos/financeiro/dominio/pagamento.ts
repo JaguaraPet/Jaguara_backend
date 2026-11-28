@@ -4,74 +4,61 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type StatusPagamento = 'PENDENTE' | 'ACEITO' | 'CANCELADO' | 'RECUSADO';
 export type MetodoPagamento =
-  'CARTAO_CREDITO' | 'CARTAO_DEBITO' | 'PIX' | 'BOLETO';
+  | 'CARTAO_CREDITO'
+  | 'CARTAO_DEBITO'
+  | 'PIX'
+  | 'BOLETO'
+  /** Só no recebimento no local, registrado pela equipe. */
+  | 'DINHEIRO'
+  /** Escolhido pelo tutor na página do Mercado Pago; vira o meio real na confirmação. */
+  | 'MERCADO_PAGO';
 
-/** Situação da cobrança no gateway, já traduzida para o vocabulário do Jaguara. */
-export interface SituacaoCobranca {
+/** Pagamento consultado no gateway, já no vocabulário do Jaguara. */
+export interface SituacaoPagamentoGateway {
+  /** Id do pagamento no Mercado Pago. */
   codigoTransacao: string;
+  /** O nosso pagamento (external_reference). */
+  referencia?: string;
   status: StatusPagamento;
+  /** Meio que o tutor usou na página do Mercado Pago. */
+  metodo?: MetodoPagamento;
   /** Código do provedor que explica a recusa (ex.: cc_rejected_insufficient_amount). */
   detalhe?: string;
-  qrCode?: string;
-  /** Boleto emitido: link para abrir ou imprimir, linha digitável e vencimento. */
-  boleto?: DadosBoleto;
 }
 
-export interface DadosBoleto {
-  url: string;
-  linhaDigitavel: string;
-  vencimento: string;
+export interface NovoCheckout {
+  pagamentoId: string;
+  valor: number;
+  descricao: string;
+  emailPagador: string;
+  /** Para onde o Mercado Pago devolve o tutor depois de pagar. */
+  urlRetorno: string;
+  /** Conta da empresa conectada: o dinheiro cai nela, com a taxa da plataforma. */
+  vendedor?: Vendedor;
 }
 
-/** Endereço do pagador, exigido pelo banco para registrar o boleto. */
-export interface EnderecoPagador {
-  cep: string;
-  logradouro: string;
-  numero: string;
-  complemento?: string;
-  bairro: string;
-  cidade: string;
-  uf: string;
-}
-
-/** Quem paga o boleto: nome, CPF e endereço vão para o registro no banco. */
-export interface PagadorBoleto {
-  nome: string;
-  cpf: string;
-  endereco: EnderecoPagador;
-}
-
-/** Dias corridos até o vencimento do boleto. */
-export const DIAS_VENCIMENTO_BOLETO = 3;
-
-/** Vencimento do boleto no fim do dia, no horário de Brasília (o formato que o gateway pede). */
-export function vencimentoBoleto(agora: Date): string {
-  const dia = new Date(agora.getTime() + DIAS_VENCIMENTO_BOLETO * 86_400_000);
-  const data = dia.toLocaleDateString('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-  });
-  return `${data}T23:59:59.000-03:00`;
-}
-
-/** Porta do gateway (ARQ-03, seção 3.1). Os dados do cartão nunca passam pela API: só o token. */
+/**
+ * O tutor paga na página do Mercado Pago (Checkout Pro): PIX, cartão, boleto ou saldo, com a
+ * segurança e os comprovantes do próprio Mercado Pago. O status chega pelo webhook.
+ */
 export interface GatewayPagamento {
   readonly nome: string;
-  criarCobranca(pedido: {
-    pagamentoId: string;
-    valor: number;
-    metodo: MetodoPagamento;
-    descricao: string;
-    emailPagador: string;
-    cartao?: { token: string; bandeira: string; parcelas: number };
-    /** Obrigatório no boleto. */
-    pagador?: PagadorBoleto;
-    /** Conta da empresa conectada: a cobrança sai em nome dela, com a taxa da plataforma. */
-    vendedor?: Vendedor;
-  }): Promise<SituacaoCobranca>;
+  /** Abre a cobrança; o simulado aprova na hora, sem página. */
+  criarCheckout(
+    c: NovoCheckout,
+  ): Promise<{ urlPagamento?: string; aprovado?: SituacaoPagamentoGateway }>;
+  /** Pagamento pelo id do Mercado Pago (aviso do webhook). */
   consultar(
     codigoTransacao: string,
     tokenVendedor?: string,
-  ): Promise<SituacaoCobranca | null>;
+  ): Promise<SituacaoPagamentoGateway | null>;
+  /** O último pagamento feito para o nosso (webhook perdido). */
+  buscarPorReferencia(
+    pagamentoId: string,
+    tokenVendedor?: string,
+  ): Promise<SituacaoPagamentoGateway | null>;
+  /** Devolve o valor inteiro ao pagador (reembolso aprovado pela empresa). */
+  estornar(codigoTransacao: string, tokenVendedor?: string): Promise<void>;
 }
 
 /** Empresa que recebe direto pelo marketplace do gateway. */
@@ -85,6 +72,15 @@ export interface Vendedor {
 /** Taxa da plataforma sobre o valor, em reais com duas casas. */
 export function taxaDaPlataforma(valor: number, percentual: number): number {
   return Math.round(valor * percentual) / 100;
+}
+
+/** Meio usado no Mercado Pago (payment_type_id) para o do Jaguara. */
+export function metodoDoGateway(tipo?: string): MetodoPagamento {
+  if (tipo === 'credit_card') return 'CARTAO_CREDITO';
+  if (tipo === 'debit_card' || tipo === 'prepaid_card') return 'CARTAO_DEBITO';
+  if (tipo === 'ticket') return 'BOLETO';
+  if (tipo === 'bank_transfer') return 'PIX';
+  return 'MERCADO_PAGO';
 }
 
 export const GATEWAY_PAGAMENTO = Symbol('GATEWAY_PAGAMENTO');
@@ -121,25 +117,6 @@ export function podeMudar(
   if (atual === novo) return false;
   if (atual === 'PENDENTE') return true;
   return atual === 'ACEITO' && novo === 'CANCELADO';
-}
-
-/** Motivos de recusa do cartão em linguagem do tutor (UC-44, FA1). */
-export function motivoRecusa(detalhe?: string): string {
-  const motivos: Record<string, string> = {
-    cc_rejected_insufficient_amount: 'Saldo ou limite insuficiente.',
-    cc_rejected_bad_filled_security_code: 'Código de segurança incorreto.',
-    cc_rejected_bad_filled_date: 'Data de validade incorreta.',
-    cc_rejected_bad_filled_other: 'Confira os dados do cartão.',
-    cc_rejected_call_for_authorize:
-      'O banco pediu autorização. Fale com o banco do cartão.',
-    cc_rejected_card_disabled: 'Cartão desativado. Fale com o banco.',
-    cc_rejected_high_risk: 'Pagamento recusado por segurança. Use outro meio.',
-    cc_rejected_duplicated_payment: 'Pagamento repetido com o mesmo valor.',
-  };
-  return (
-    (detalhe && motivos[detalhe]) ||
-    'O pagamento foi recusado. Tente outro cartão ou pague com PIX.'
-  );
 }
 
 /**

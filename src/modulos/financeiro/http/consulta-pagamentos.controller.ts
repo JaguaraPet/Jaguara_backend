@@ -7,13 +7,16 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { Auditar } from '../../../compartilhado/auditoria/auditoria.interceptor';
 import { Autenticado } from '../../../compartilhado/auth/permissoes';
 import { UsuarioAtual } from '../../../compartilhado/auth/usuario-autenticado';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
@@ -36,6 +39,22 @@ export class FiltroPagamentosDto {
   @IsOptional()
   @IsDateString(DATA, { message: 'Informe a data final (AAAA-MM-DD)' })
   ate?: string;
+
+  /** Só os recebidos no local pela equipe (relatório de recebimentos manuais). */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  noLocal?: boolean;
+}
+
+export class RespostaReembolsoDto {
+  @IsBoolean({ message: 'Escolha aprovar ou negar' })
+  aprovar: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  resposta?: string;
 }
 
 export class ReembolsoDto {
@@ -73,5 +92,21 @@ export class ConsultaPagamentosController {
     @Body() dto: ReembolsoDto,
   ): Promise<PagamentoDetalhado> {
     return this.consulta.solicitarReembolso(usuario, pagamentoId, dto.motivo);
+  }
+
+  /** A empresa aprova (e o valor volta ao tutor) ou nega com a resposta (RN39). */
+  @Auditar({
+    acao: 'REEMBOLSO_RESPONDIDO',
+    entidade: 'Pagamento',
+    nivel: 'CRITICO',
+    parametro: 'pagamentoId',
+  })
+  @Post(':pagamentoId/reembolsos/resposta')
+  responder(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('pagamentoId', ParseUUIDPipe) pagamentoId: string,
+    @Body() dto: RespostaReembolsoDto,
+  ): Promise<PagamentoDetalhado> {
+    return this.consulta.responderReembolso(usuario, pagamentoId, dto);
   }
 }

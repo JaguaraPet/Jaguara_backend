@@ -189,4 +189,41 @@ describe('UC-40 · Horários disponíveis e solicitação de agendamento (API)',
       new Date(`${dia}T01:30:00-03:00`).toISOString(),
     );
   });
+
+  it('deve mostrar só os horários livres do profissional e do pet escolhidos na agenda da empresa', async () => {
+    const as16h = new Date(`${dia}T16:00:00-03:00`);
+    await prisma.agendamento.create({
+      data: {
+        servicoId,
+        petId,
+        profissionalId,
+        dataHoraInicio: as16h,
+        dataHoraFim: new Date(as16h.getTime() + 60 * 60_000),
+        precoContratado: 150,
+        status: 'AGENDADO',
+        criadoEm: new Date(),
+      },
+    });
+    const filtrado = async (query: string) =>
+      (
+        await comTutor(
+          http().get(
+            `/v1/servicos/${servicoId}/horarios-disponiveis?data=${dia}&${query}`,
+          ),
+        ).expect(200)
+      ).body as string[];
+    const doProfissional = await filtrado(`profissionalId=${profissionalId}`);
+    expect(doProfissional).not.toContain(as16h.toISOString());
+    // 15h30 terminaria às 16h30, por cima do agendamento das 16h.
+    expect(doProfissional).not.toContain(
+      new Date(`${dia}T15:30:00-03:00`).toISOString(),
+    );
+    const doPet = await filtrado(`petId=${petId}`);
+    expect(doPet).not.toContain(as16h.toISOString());
+    await comTutor(
+      http().get(
+        `/v1/servicos/${servicoId}/horarios-disponiveis?data=${dia}&petId=nao-e-uuid`,
+      ),
+    ).expect(422);
+  });
 });

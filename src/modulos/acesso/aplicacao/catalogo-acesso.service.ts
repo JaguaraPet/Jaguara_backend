@@ -68,7 +68,7 @@ export class CatalogoAcessoService implements OnApplicationBootstrap {
     this.logger.log(`Catálogo de acesso sincronizado: ${ids.size} permissões`);
   }
 
-  /** Perfis padrão de uma empresa nova: Proprietário, Atendente e Profissional (RN20). */
+  /** Perfis padrão de uma empresa nova: Proprietário, Administrador, Atendente e Profissional (RN20). */
   async criarPerfisDaEmpresa(
     empresaId: string,
     prisma: Pick<PrismaService, 'perfilAcesso' | 'permissao'> = this.prisma,

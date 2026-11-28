@@ -36,6 +36,7 @@ export class EnvioPushExpo implements EnvioPush {
     destinatarioId: string,
     titulo: string,
     mensagem: string,
+    extra?: { notificacaoId?: string },
   ): Promise<void> {
     const aparelhos = await this.prisma.dispositivoPush.findMany({
       where: { usuarioId: destinatarioId },
@@ -61,6 +62,14 @@ export class EnvioPushExpo implements EnvioPush {
           title: titulo,
           body: mensagem,
           sound: 'default',
+          channelId: 'lembretes',
+          // Lembrete: o app mostra o botão "Lembrar em 15 min" (categoria registrada no app).
+          ...(extra?.notificacaoId
+            ? {
+                data: { notificacaoId: extra.notificacaoId },
+                categoryId: 'lembrete',
+              }
+            : {}),
         })),
       ),
     });

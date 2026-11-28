@@ -94,7 +94,7 @@ export class FotoPetDto {
 
 export class FiltroPetsDto {
   @IsOptional()
-  @IsIn(['ATIVO', 'ARQUIVADO', 'FALECIDO'])
+  @IsIn(['ATIVO', 'ARQUIVADO'])
   status?: StatusPet;
 
   @IsOptional()

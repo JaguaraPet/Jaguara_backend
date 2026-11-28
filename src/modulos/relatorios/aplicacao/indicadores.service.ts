@@ -12,7 +12,8 @@ import type { Periodo } from './relatorios-empresa.service';
 
 export interface Indicadores extends Periodo {
   atendimentos: number;
-  faturamento: number;
+  /** Só com financeiro:ler. */
+  faturamento?: number;
   taxaAceite: number;
   solicitacoes: number;
   servicosMaisSolicitados: { servico: string; quantidade: number }[];
@@ -89,11 +90,13 @@ export class IndicadoresService {
     return {
       ...periodo,
       atendimentos: realizados.length,
-      faturamento:
-        pagamentos.reduce(
-          (t, p) => t + Math.round(p.valor.toNumber() * 100),
-          0,
-        ) / 100,
+      // Faturamento só para quem lê o financeiro (o Proprietário decide nos perfis).
+      faturamento: usuario.permissoes.includes('financeiro:ler')
+        ? pagamentos.reduce(
+            (t, p) => t + Math.round(p.valor.toNumber() * 100),
+            0,
+          ) / 100
+        : undefined,
       taxaAceite: percentual(aceitas.length, respondidas.length),
       solicitacoes: solicitacoes.length,
       servicosMaisSolicitados: agrupar(solicitacoes, (s) => s.servico.nome)

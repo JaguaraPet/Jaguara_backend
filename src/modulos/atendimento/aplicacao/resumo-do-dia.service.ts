@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ContasService } from '../../financeiro/aplicacao/contas.service';
 import { garantirMesmaEmpresa } from '../../../compartilhado/auth/escopo-empresa';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
@@ -27,7 +28,10 @@ function inicioDoDia(data: string): Date {
  */
 @Injectable()
 export class ResumoDoDiaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly contas?: ContasService,
+  ) {}
 
   async resumo(
     usuario: UsuarioAutenticado,
@@ -69,7 +73,6 @@ export class ResumoDoDiaService {
           profissional: { select: { id: true, nome: true } },
           recurso: { select: { nome: true } },
           atendimento: { select: { id: true, status: true } },
-          pagamento: { select: { status: true } },
           pet: {
             select: {
               id: true,
@@ -97,20 +100,9 @@ export class ResumoDoDiaService {
       this.prisma.solicitacaoServico.count({
         where: { status: 'PENDENTE', servico: { empresaId } },
       }),
-      veFinanceiro
-        ? this.prisma.pagamento.findMany({
-            where: { recebedorId: empresaId, status: 'PENDENTE' },
-            include: {
-              pagador: { select: { nome: true } },
-              agendamento: {
-                select: {
-                  pet: { select: { nome: true } },
-                  servico: { select: { nome: true } },
-                },
-              },
-            },
-            orderBy: { dataHora: 'desc' },
-          })
+      // O que falta receber: atendimentos feitos, pedidos e pacotes sem pagamento (pelo app ou no local).
+      veFinanceiro && this.contas
+        ? this.contas.listar(usuario)
         : Promise.resolve(null),
       veFinanceiro
         ? this.prisma.pagamento.aggregate({
@@ -134,6 +126,9 @@ export class ResumoDoDiaService {
       }),
     ]);
 
+    const situacoes = this.contas
+      ? await this.contas.resumosDeAgendamentos(agendamentos.map((a) => a.id))
+      : new Map<string, { situacao: string }>();
     return {
       data,
       agenda: agendamentos.map((a) => ({
@@ -153,9 +148,8 @@ export class ResumoDoDiaService {
         atendimentoId: a.atendimento?.id ?? null,
         atendimentoStatus: a.atendimento?.status ?? null,
         confirmado: a.confirmadoEm !== null,
-        pago: a.pagamento.length
-          ? a.pagamento.some((p) => p.status === 'ACEITO')
-          : null,
+        remarcadoDe: a.remarcadoDe?.toISOString() ?? null,
+        situacaoPagamento: situacoes.get(a.id)?.situacao ?? null,
       })),
       solicitacoes: {
         total: totalPendentes,
@@ -170,14 +164,15 @@ export class ResumoDoDiaService {
       },
       cobrancas: cobrancas && {
         total: cobrancas.length,
-        valor: cobrancas.reduce((t, p) => t + Number(p.valor), 0).toFixed(2),
-        itens: cobrancas.slice(0, LIMITE_LISTA).map((p) => ({
-          id: p.id,
-          tutorNome: p.pagador.nome,
-          petNome: p.agendamento?.pet.nome ?? null,
-          descricao: p.agendamento?.servico.nome ?? 'Cobrança',
-          valor: Number(p.valor).toFixed(2),
-          dataHora: p.dataHora.toISOString(),
+        valor: cobrancas.reduce((t, c) => t + c.saldo, 0).toFixed(2),
+        itens: cobrancas.slice(0, LIMITE_LISTA).map((c) => ({
+          id: c.id,
+          tipo: c.tipo,
+          tutorNome: c.cliente ?? 'Cliente sem app',
+          petNome: c.pet ?? null,
+          descricao: c.descricao,
+          valor: c.saldo.toFixed(2),
+          dataHora: c.data,
         })),
       },
       vacinas: await this.vacinasVencendo(empresaId, inicio),

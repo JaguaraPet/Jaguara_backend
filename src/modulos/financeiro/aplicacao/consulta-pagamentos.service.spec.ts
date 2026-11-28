@@ -146,4 +146,125 @@ describe('ConsultaPagamentosService (UC-45, RN39)', () => {
       ),
     ).toBe('SEM_PERMISSAO');
   });
+
+  describe('resposta da empresa ao reembolso', () => {
+    const caixa = {
+      ...empresa,
+      permissoes: ['financeiro:ler', 'pagamento:registrar'],
+    };
+    const emAnalise = (extra: object = {}) =>
+      pagamento({
+        codigoTransacao: '123456',
+        pagadorId: 'ana',
+        noLocal: false,
+        solicitacaoReembolso: [
+          {
+            id: 'r1',
+            status: 'EM_ANALISE',
+            motivo: 'Não fui atendida',
+            dataSolicitacao: new Date(),
+          },
+        ],
+        ...extra,
+      });
+    const montarResposta = (p = emAnalise()) => {
+      const tx = {
+        solicitacaoReembolso: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        pagamento: { update: jest.fn().mockResolvedValue({}) },
+        notificacao: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma = {
+        pagamento: { findFirst: jest.fn().mockResolvedValue(p) },
+        usuario: {
+          findUnique: jest.fn().mockResolvedValue({ email: 'ana@x.com' }),
+        },
+        $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+      };
+      const fila = { enviar: jest.fn() };
+      const gateway = { estornar: jest.fn().mockResolvedValue(undefined) };
+      const recebimentos = {
+        tokenDaEmpresa: jest.fn().mockResolvedValue('token-da-loja'),
+      };
+      const servico = new ConsultaPagamentosService(
+        prisma as unknown as PrismaService,
+        fila as unknown as FilaEmailService,
+        gateway as never,
+        recebimentos as never,
+      );
+      return { tx, prisma, fila, gateway, servico };
+    };
+
+    it('deve aprovar devolvendo pelo Mercado Pago na conta da loja e avisar o tutor', async () => {
+      const { servico, gateway, tx, fila } = montarResposta();
+      await servico.responderReembolso(caixa, 'pg1', { aprovar: true });
+      expect(gateway.estornar).toHaveBeenCalledWith('123456', 'token-da-loja');
+      expect(tx.solicitacaoReembolso.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          data: expect.objectContaining({
+            status: 'APROVADO',
+            analisadoPorId: 'e1',
+          }),
+        }),
+      );
+      expect(tx.pagamento.update).toHaveBeenCalledWith({
+        where: { id: 'pg1' },
+        data: { status: 'CANCELADO' },
+      });
+      expect(tx.notificacao.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          data: expect.objectContaining({
+            destinatarioId: 'ana',
+            titulo: 'Reembolso aprovado',
+          }),
+        }),
+      );
+      expect(fila.enviar).toHaveBeenCalled();
+    });
+
+    it('deve negar só com a explicação, sem devolver nada', async () => {
+      const { servico, gateway, tx } = montarResposta();
+      expect(
+        await codigo(
+          servico.responderReembolso(caixa, 'pg1', {
+            aprovar: false,
+            resposta: 'não',
+          }),
+        ),
+      ).toBe('DADOS_INVALIDOS');
+      await servico.responderReembolso(caixa, 'pg1', {
+        aprovar: false,
+        resposta: 'O banho foi feito e a foto está no diário.',
+      });
+      expect(gateway.estornar).not.toHaveBeenCalled();
+      expect(tx.pagamento.update).not.toHaveBeenCalled();
+    });
+
+    it('deve manter em análise quando o Mercado Pago não confirma a devolução', async () => {
+      const { servico, gateway, tx } = montarResposta();
+      gateway.estornar.mockRejectedValueOnce(new Error('fora do ar'));
+      expect(
+        await codigo(
+          servico.responderReembolso(caixa, 'pg1', { aprovar: true }),
+        ),
+      ).toBe('ESTORNO_INDISPONIVEL');
+      expect(tx.solicitacaoReembolso.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('deve aprovar o pago no local sem chamar o Mercado Pago e exigir a permissão', async () => {
+      const { servico, gateway } = montarResposta(
+        emAnalise({ noLocal: true, metodo: 'DINHEIRO' }),
+      );
+      await servico.responderReembolso(caixa, 'pg1', { aprovar: true });
+      expect(gateway.estornar).not.toHaveBeenCalled();
+      expect(
+        await codigo(
+          servico.responderReembolso(empresa, 'pg1', { aprovar: true }),
+        ),
+      ).toBe('SEM_PERMISSAO');
+    });
+  });
 });

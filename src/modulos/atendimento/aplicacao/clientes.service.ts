@@ -1,3 +1,4 @@
+import { hojeBrasilia } from '../../notificacao/dominio/lembretes';
 import {
   gerarPdf,
   quebrarTexto,
@@ -292,16 +293,14 @@ export class ClientesService {
     });
     if (!cliente || !cliente.ativo)
       throw Erros.naoEncontrado('Cliente não encontrado');
-    if (situacaoConsentimento(cliente.consentimento[0]) !== 'VIGENTE') {
+    // Cliente com conta no app já aceitou os termos lá; o sem conta precisa do termo da empresa (RN41).
+    if (
+      !cliente.tutorId &&
+      situacaoConsentimento(cliente.consentimento[0]) !== 'VIGENTE'
+    ) {
       throw Erros.conflito(
         'RN41_SEM_CONSENTIMENTO',
         'O cliente ainda não aceitou o termo de consentimento.',
-      );
-    }
-    if (cliente.tutorId) {
-      throw Erros.conflito(
-        'CLIENTE_COM_CONTA',
-        'O cliente tem conta no Jaguara: os pets são cadastrados por ele no app.',
       );
     }
     const raca = await this.prisma.raca.findUnique({
@@ -324,8 +323,51 @@ export class ClientesService {
         castrado: dados.castrado,
         status: 'ATIVO',
         clientePet: { create: { clienteId } },
+        // O peso do cadastro já é o primeiro ponto da curva de peso que o tutor vê no app.
+        ...(dados.pesoKg
+          ? {
+              registroPeso: {
+                create: {
+                  data: new Date(`${hojeBrasilia()}T00:00:00Z`),
+                  pesoKg: dados.pesoKg,
+                },
+              },
+            }
+          : {}),
+        // Com conta no app, o pet vai para a conta do tutor, que é avisado e pode editar ou arquivar.
+        ...(cliente.tutorId
+          ? {
+              responsavelPet: {
+                create: {
+                  tutorId: cliente.tutorId,
+                  tipo: 'PRINCIPAL' as const,
+                  dataVinculo: new Date(),
+                  ativo: true,
+                },
+              },
+            }
+          : {}),
       },
     });
+    if (cliente.tutorId) {
+      const empresa = await this.prisma.empresaEnterprise.findUnique({
+        where: { id: empresaId },
+        select: { nomeFantasia: true },
+      });
+      await this.prisma.notificacao.create({
+        data: {
+          destinatarioId: cliente.tutorId,
+          titulo: `${pet.nome} foi cadastrado`,
+          mensagem: `${empresa?.nomeFantasia ?? 'A empresa'} cadastrou ${pet.nome} na sua conta. Confira os dados no app.`,
+          canal: 'PUSH',
+          dataProgramada: new Date(),
+          status: 'AGENDADA',
+          tentativas: 0,
+          origemTipo: 'PET',
+          origemId: pet.id,
+        },
+      });
+    }
     return {
       id: pet.id,
       nome: pet.nome,

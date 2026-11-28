@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   Autenticado,
   SomenteEnterprise,
@@ -31,7 +31,13 @@ export class PetsVinculadosController {
     @UsuarioAtual() usuario: UsuarioAutenticado,
     @Param('empresaId', ParseUUIDPipe) empresaId: string,
     @Param('petId', ParseUUIDPipe) petId: string,
+    @Query('historico') historico?: string,
   ) {
-    return this.vinculados.perfil(usuario, empresaId, petId);
+    return this.vinculados.perfil(
+      usuario,
+      empresaId,
+      petId,
+      historico === 'completo',
+    );
   }
 }

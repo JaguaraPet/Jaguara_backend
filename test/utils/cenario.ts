@@ -197,6 +197,11 @@ export async function compartilhar(
     | 'ALERGIAS'
     | 'DOCUMENTOS'
     | 'LINHA_DO_TEMPO'
+    | 'PESO'
+    | 'ALIMENTACAO'
+    | 'ROTINAS'
+    | 'SINTOMAS'
+    | 'CIO'
     | 'EDICAO_CLINICA'
   )[],
 ): Promise<void> {

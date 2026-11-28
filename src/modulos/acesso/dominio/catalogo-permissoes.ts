@@ -99,6 +99,24 @@ export const PERMISSOES = {
     modulo: 'financeiro',
     descricao: 'Ver recebimentos e cobranças',
   },
+  'financeiro:configurar': {
+    modulo: 'financeiro',
+    descricao:
+      'Configurar recebimentos (conta do Mercado Pago), preços e planos; só o Proprietário dá',
+  },
+  'pagamento:registrar': {
+    modulo: 'financeiro',
+    descricao:
+      'Registrar pagamento recebido no local, com comprovante ou justificativa',
+  },
+  'produto:editar': {
+    modulo: 'atendimento',
+    descricao: 'Cadastrar e alterar produtos',
+  },
+  'pedido:gerenciar': {
+    modulo: 'atendimento',
+    descricao: 'Atender pedidos de produtos e vender no balcão',
+  },
   'integracao:editar': {
     modulo: 'administracao',
     descricao: 'Configurar integrações e webhooks da empresa',
@@ -130,6 +148,10 @@ export const PERMISSOES = {
     modulo: 'administracao',
     descricao: 'Gerenciar integrações da plataforma',
   },
+  'admin:financeiro': {
+    modulo: 'administracao',
+    descricao: 'Ver a receita do Jaguara: PANTERA, planos Enterprise e taxa',
+  },
 } as const;
 
 export type CodigoPermissao = keyof typeof PERMISSOES;
@@ -151,6 +173,7 @@ export const TUTOR: CodigoPermissao[] = [
 
 export const EMPRESA_TODAS: CodigoPermissao[] = [
   'empresa:editar',
+  'financeiro:configurar',
   'funcionario:ler',
   'funcionario:editar',
   'perfil:editar',
@@ -164,6 +187,9 @@ export const EMPRESA_TODAS: CodigoPermissao[] = [
   'cliente:ler',
   'cliente:editar',
   'financeiro:ler',
+  'pagamento:registrar',
+  'produto:editar',
+  'pedido:gerenciar',
   'integracao:editar',
   'relatorio:ler',
   'chat:usar',
@@ -182,6 +208,7 @@ export const PERFIS_GLOBAIS = {
       'admin:suporte',
       'admin:auditoria',
       'admin:integracoes',
+      'admin:financeiro',
       'relatorio:ler',
     ] as CodigoPermissao[],
   },
@@ -191,10 +218,22 @@ export const PERFIS_GLOBAIS = {
 export const PERFIS_EMPRESA_PADRAO = {
   Proprietário: {
     descricao: 'Acesso total à empresa',
-    permissoes: EMPRESA_TODAS,
+    // Só a conta da empresa pede a exclusão dela (UC-46 FA2); os perfis da equipe não recebem.
+    permissoes: [
+      ...EMPRESA_TODAS,
+      'privacidade:solicitar',
+    ] as CodigoPermissao[],
+  },
+  // A equipe com acesso total: tudo, menos pedir a exclusão da conta (isso é só do Proprietário).
+  // Dinheiro e preços (financeiro:configurar) ficam com quem o Proprietário der.
+  Administrador: {
+    descricao:
+      'Acesso total à empresa, menos excluir a conta e mexer em recebimentos e preços',
+    permissoes: EMPRESA_TODAS.filter((p) => p !== 'financeiro:configurar'),
   },
   Atendente: {
-    descricao: 'Recepção: agenda, clientes e solicitações',
+    descricao:
+      'Recepção: agenda, clientes, solicitações, pedidos e recebimento no local',
     permissoes: [
       'servico:ler',
       'agenda:ler',
@@ -202,6 +241,8 @@ export const PERFIS_EMPRESA_PADRAO = {
       'atendimento:ler',
       'cliente:ler',
       'cliente:editar',
+      'pagamento:registrar',
+      'pedido:gerenciar',
       'chat:usar',
       'notificacao:configurar',
     ] as CodigoPermissao[],
