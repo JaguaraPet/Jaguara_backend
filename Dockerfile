@@ -1,5 +1,5 @@
-# Imagem única da API e do worker. A API roda com o comando padrão;
-# o worker usa a mesma imagem com `node dist/worker`.
+# Imagem única da API e do worker. A API roda com o comando padrão, que aplica as migrações
+# pendentes do banco antes de subir; o worker usa a mesma imagem com `node dist/worker`.
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json prisma.config.ts ./
@@ -18,4 +18,4 @@ COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./
 USER node
 EXPOSE 3000
-CMD ["node", "dist/main"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node dist/main"]
