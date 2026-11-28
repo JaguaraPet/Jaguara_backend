@@ -9,7 +9,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { IsDateString, IsOptional, IsUUID } from 'class-validator';
+import {
+  IsDateString,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import {
   Autenticado,
   Permissoes,
@@ -41,6 +47,13 @@ export class AgendamentoEntradaDto {
   @IsOptional()
   @IsUUID()
   recursoId?: string;
+}
+
+export class CancelamentoDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: 'O motivo pode ter até 500 caracteres' })
+  motivo?: string;
 }
 
 export class RemarcacaoDto {
@@ -120,8 +133,9 @@ export class AgendamentosController {
   async cancelar(
     @UsuarioAtual() usuario: UsuarioAutenticado,
     @Param('agendamentoId', ParseUUIDPipe) agendamentoId: string,
+    @Body() dto: CancelamentoDto,
   ): Promise<void> {
-    await this.agendamentos.cancelar(usuario, agendamentoId);
+    await this.agendamentos.cancelar(usuario, agendamentoId, dto?.motivo);
   }
 
   /** Detalhe do agendamento para a tela de atendimento da empresa. */

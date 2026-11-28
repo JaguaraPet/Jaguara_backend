@@ -117,6 +117,30 @@ describe('montarEmail', () => {
     expect(recusada.html).toContain('Pedido não aceito');
   });
 
+  it('deve dizer o horário antigo e o novo quando a empresa remarca, e o motivo quando cancela (UC-24)', () => {
+    const base = {
+      nome: 'Ana',
+      empresa: 'Clínica Onça',
+      pet: 'Thor',
+      servico: 'Banho',
+      dataHora: '10/12/2026, 09:00:00',
+    };
+    const remarcado = montarEmail({
+      tipo: 'AGENDAMENTO_ALTERADO',
+      para: 'ana@exemplo.com',
+      dados: { ...base, novaDataHora: '11/12/2026, 10:00:00' },
+    });
+    expect(remarcado.assunto).toBe('Agendamento remarcado: Banho para Thor');
+    expect(remarcado.texto).toContain('passou para 11/12/2026, 10:00:00');
+    const cancelado = montarEmail({
+      tipo: 'AGENDAMENTO_ALTERADO',
+      para: 'ana@exemplo.com',
+      dados: { ...base, motivo: 'Profissional doente' },
+    });
+    expect(cancelado.assunto).toBe('Agendamento cancelado: Banho para Thor');
+    expect(cancelado.html).toContain('Motivo: Profissional doente');
+  });
+
   it('deve avisar a empresa do cancelamento feito pelo tutor (UC-42)', () => {
     const email = montarEmail({
       tipo: 'SOLICITACAO_CANCELADA',

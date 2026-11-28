@@ -30,9 +30,29 @@ export function totalDosItens(itens: ItemCobrado[]): number {
   return centavos / 100;
 }
 
-/** O atendimento só é registrado depois que o horário agendado começou (UC-23, passo 1). */
-export function jaOcorreu(inicio: Date, agora: Date): boolean {
-  return inicio.getTime() <= agora.getTime();
+/** Dia AAAA-MM-DD no horário de Brasília (ARQ-01: sem horário de verão desde 2019). */
+function diaBrasilia(d: Date): string {
+  return new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * O atendimento pode ser registrado a qualquer hora do dia agendado, ou depois (UC-23, passo 1):
+ * o pet pode chegar antes do horário e a clínica pode registrar mais tarde.
+ */
+export function podeAtender(inicio: Date, agora: Date): boolean {
+  return diaBrasilia(inicio) <= diaBrasilia(agora);
+}
+
+/** Horário informado do atendimento: não pode ser futuro nem antes do dia agendado. */
+export function horarioDoAtendimentoValido(
+  atendidoEm: Date,
+  inicioAgendado: Date,
+  agora: Date,
+): boolean {
+  return (
+    atendidoEm.getTime() <= agora.getTime() + 5 * 60_000 &&
+    diaBrasilia(atendidoEm) >= diaBrasilia(inicioAgendado)
+  );
 }
 
 /** Diferença entre antes e depois, só com os campos que mudaram, para o log de auditoria (RN28). */

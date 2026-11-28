@@ -8,7 +8,8 @@ import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { PublicadorWebhook } from '../../../compartilhado/webhooks/publicador-webhook';
 import {
   alteracoes,
-  jaOcorreu,
+  horarioDoAtendimentoValido,
+  podeAtender,
   totalDosItens,
   valorDoItem,
 } from '../dominio/atendimento';
@@ -46,6 +47,7 @@ export class AtendimentosService {
     usuario: UsuarioAutenticado,
     agendamentoId: string,
     dados: {
+      atendidoEm?: string;
       procedimentosRealizados: string;
       observacoesClinicas?: string;
       itens: { servicoId: string; quantidade: number; observacao?: string }[];
@@ -69,10 +71,24 @@ export class AtendimentosService {
         'Só agendamentos ativos recebem atendimento.',
       );
     }
-    if (!jaOcorreu(agendamento.dataHoraInicio, new Date())) {
+    if (!podeAtender(agendamento.dataHoraInicio, new Date())) {
       throw Erros.conflito(
         'AGENDAMENTO_NAO_OCORREU',
-        'Registre o atendimento depois do horário agendado.',
+        'O atendimento pode ser registrado a partir do dia agendado.',
+      );
+    }
+    const atendidoEm = dados.atendidoEm ? new Date(dados.atendidoEm) : null;
+    if (
+      atendidoEm &&
+      !horarioDoAtendimentoValido(
+        atendidoEm,
+        agendamento.dataHoraInicio,
+        new Date(),
+      )
+    ) {
+      throw Erros.dadosInvalidos(
+        'atendidoEm',
+        'O horário do atendimento não pode ser futuro nem antes do dia agendado.',
       );
     }
 
@@ -112,8 +128,13 @@ export class AtendimentosService {
           petId: agendamento.petId,
           registradoPorId: usuario.sub,
           profissionalId: agendamento.profissionalId,
-          dataHoraInicio: agendamento.dataHoraInicio,
-          dataHoraFim: agora,
+          // Horário real do atendimento: o informado, o agendado (se já passou) ou agora.
+          dataHoraInicio:
+            atendidoEm ??
+            (agendamento.dataHoraInicio <= agora
+              ? agendamento.dataHoraInicio
+              : agora),
+          dataHoraFim: atendidoEm && atendidoEm > agora ? atendidoEm : agora,
           procedimentosRealizados: dados.procedimentosRealizados.trim(),
           observacoesClinicas: dados.observacoesClinicas?.trim() || null,
           status: 'FINALIZADO',
