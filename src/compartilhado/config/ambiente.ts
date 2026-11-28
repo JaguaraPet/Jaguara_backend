@@ -52,6 +52,11 @@ export const esquemaAmbiente = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   IA_MODELO: z.string().optional(),
   IA_LIMITE_DIARIO: z.coerce.number().int().positive().default(30),
+  /** Conta da empresa precisa da verificação em duas etapas (ligar em homologação e produção). */
+  EXIGIR_2FA_EMPRESA: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 
   // Preço mensal do PANTERA enquanto a QA-02 não fecha o valor (GES-09).
   PANTERA_PRECO_MENSAL: z.coerce.number().positive().default(14.9),

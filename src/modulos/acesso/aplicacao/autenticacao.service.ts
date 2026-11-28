@@ -12,6 +12,7 @@ import {
 import { Ambiente } from '../../../compartilhado/config/ambiente';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
+import { DoisFatoresService, ErrosDoisFatores } from './dois-fatores.service';
 import {
   impedimentoDeLogin,
   registrarFalhaLogin,
@@ -46,12 +47,14 @@ export class AutenticacaoService {
     private readonly revogadas: SessoesRevogadas,
     private readonly config: ConfigService<Ambiente, true>,
     private readonly auditoria: AuditoriaService,
+    private readonly doisFatores?: DoisFatoresService,
   ) {}
 
   async login(
     email: string,
     senha: string,
     dispositivo?: string,
+    codigo?: string,
   ): Promise<Tokens> {
     const agora = new Date();
     const usuario = await this.prisma.usuario.findUnique({
@@ -91,6 +94,20 @@ export class AutenticacaoService {
       throw Erros.emailNaoConfirmado();
     if (impedimento?.motivo === 'CONTA_INDISPONIVEL')
       throw Erros.contaInativa();
+
+    // Segunda etapa: com o aplicativo autenticador ligado, a senha sozinha não entra.
+    if (usuario.totpAtivadoEm && this.doisFatores) {
+      if (!codigo?.trim()) throw ErrosDoisFatores.necessario();
+      if (!(await this.doisFatores.conferir(usuario.id, codigo))) {
+        const falha = registrarFalhaLogin(usuario, agora);
+        await this.prisma.usuario.update({
+          where: { id: usuario.id },
+          data: falha,
+        });
+        if (falha.bloqueadoAte) throw Erros.contaBloqueada(falha.bloqueadoAte);
+        throw ErrosDoisFatores.invalido();
+      }
+    }
 
     const refreshToken = this.novoRefreshToken();
     const [sessao] = await this.prisma.$transaction([
