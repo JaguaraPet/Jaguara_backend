@@ -25,6 +25,10 @@ import {
 import { Cifragem } from '../../../compartilhado/cripto/cifragem';
 import { PERFIS_EMPRESA_PADRAO } from '../../acesso/dominio/catalogo-permissoes';
 import { sincronizarEspecies } from '../../pet/aplicacao/catalogo-especies.service';
+import {
+  chaveFotoDemonstracao,
+  type FotoDemonstracao,
+} from './fotos-demonstracao';
 import { garantirTermosPadrao } from '../../privacidade/aplicacao/termos-padrao.service';
 import {
   dataBrasilia,
@@ -54,6 +58,8 @@ export interface OpcoesClinica {
   slug?: string;
   /** IP registrado no aceite dos termos das contas que entram. */
   ipOrigem?: string;
+  /** As fotos da demonstração já estão no armazenamento: os pets saem com foto e álbum. */
+  comFotos?: boolean;
 }
 
 export interface ClinicaCriada {
@@ -391,11 +397,12 @@ export async function criarClinicaDemonstracao(
         {
           nome: 'Bento',
           especie: 'Cachorro',
-          raca: 'Golden Retriever',
+          raca: 'Lulu da Pomerânia',
           sexo: Sexo.MACHO,
           nasc: anos(4, 2),
-          peso: '31.2',
-          cor: 'Dourado',
+          peso: '4.2',
+          cor: 'Preto',
+          foto: 'bento.jpg' as const,
           castrado: true,
         },
         {
@@ -405,8 +412,31 @@ export async function criarClinicaDemonstracao(
           sexo: Sexo.FEMEA,
           nasc: anos(2, 5),
           peso: '3.8',
-          cor: 'Tigrada',
+          cor: 'Cinza',
+          foto: 'luna.jpg' as const,
           castrado: true,
+        },
+        {
+          nome: 'Kiwi',
+          especie: 'Ave',
+          raca: 'Calopsita',
+          sexo: Sexo.MACHO,
+          nasc: anos(1, 2),
+          peso: '0.09',
+          cor: 'Cinza e amarelo',
+          foto: 'kiwi.jpg' as const,
+          castrado: false,
+        },
+        {
+          nome: 'Bolota',
+          especie: 'Anfíbio',
+          raca: 'Axolote selvagem',
+          sexo: Sexo.FEMEA,
+          nasc: anos(2),
+          peso: '0.12',
+          cor: 'Marrom escuro',
+          foto: 'bolota.jpg' as const,
+          castrado: false,
         },
       ],
     },
@@ -422,7 +452,8 @@ export async function criarClinicaDemonstracao(
           sexo: Sexo.MACHO,
           nasc: anos(5, 8),
           peso: '29.5',
-          cor: 'Caramelo',
+          cor: 'Preto com peito branco',
+          foto: 'thor.jpg' as const,
           castrado: true,
         },
       ],
@@ -440,6 +471,7 @@ export async function criarClinicaDemonstracao(
           nasc: anos(7, 1),
           peso: '6.3',
           cor: 'Branco e dourado',
+          foto: 'mel.jpg' as const,
           castrado: true,
         },
       ],
@@ -452,11 +484,12 @@ export async function criarClinicaDemonstracao(
         {
           nome: 'Nina',
           especie: 'Cachorro',
-          raca: 'Poodle',
+          raca: 'Pit Bull',
           sexo: Sexo.FEMEA,
           nasc: anos(10, 3),
-          peso: '7.9',
-          cor: 'Branca',
+          peso: '24.0',
+          cor: 'Caramelo e branca',
+          foto: 'nina.jpg' as const,
           castrado: true,
         },
       ],
@@ -469,11 +502,12 @@ export async function criarClinicaDemonstracao(
         {
           nome: 'Fred',
           especie: 'Cachorro',
-          raca: 'Bulldog Francês',
+          raca: 'Dachshund',
           sexo: Sexo.MACHO,
           nasc: anos(3),
-          peso: '12.4',
-          cor: 'Tigrado',
+          peso: '8.5',
+          cor: 'Preto e castanho',
+          foto: 'fred.jpg' as const,
           castrado: false,
         },
       ],
@@ -486,11 +520,12 @@ export async function criarClinicaDemonstracao(
         {
           nome: 'Simba',
           especie: 'Gato',
-          raca: 'Persa',
+          raca: 'Sem raça definida',
           sexo: Sexo.MACHO,
           nasc: anos(6, 6),
           peso: '4.6',
-          cor: 'Laranja',
+          cor: 'Tigrado',
+          foto: 'simba.jpg' as const,
           castrado: true,
         },
       ],
@@ -507,7 +542,19 @@ export async function criarClinicaDemonstracao(
           sexo: Sexo.FEMEA,
           nasc: anos(1, 4),
           peso: '9.1',
-          cor: 'Preta e branca',
+          cor: 'Caramelo',
+          foto: 'pipoca.jpg' as const,
+          castrado: false,
+        },
+        {
+          nome: 'Dona Lenta',
+          especie: 'Réptil',
+          raca: 'Jabuti-piranga',
+          sexo: Sexo.FEMEA,
+          nasc: anos(12),
+          peso: '3.4',
+          cor: 'Marrom e amarelo',
+          foto: 'dona-lenta.jpg' as const,
           castrado: false,
         },
       ],
@@ -576,6 +623,7 @@ export async function criarClinicaDemonstracao(
           cor: p.cor,
           castrado: p.castrado,
           status: StatusPet.ATIVO,
+          ...(op.comFotos ? { fotoUrl: chaveFotoDemonstracao(p.foto) } : {}),
         },
       });
       pet[p.nome] = criado.id;
@@ -657,6 +705,60 @@ export async function criarClinicaDemonstracao(
         ativo: true,
       },
     });
+  }
+
+  // Álbum: algumas fotos da família, que também aparecem na linha do tempo.
+  if (op.comFotos) {
+    const album: {
+      pet: string;
+      foto: FotoDemonstracao;
+      legenda: string;
+      diasAtras: number;
+      porPedro?: boolean;
+    }[] = [
+      {
+        pet: 'Bento',
+        foto: 'bento-natal.jpg',
+        legenda: 'Natal em família',
+        diasAtras: 335,
+      },
+      {
+        pet: 'Luna',
+        foto: 'luna-oculos.jpg',
+        legenda: 'Pose de estrela',
+        diasAtras: 40,
+        porPedro: true,
+      },
+      {
+        pet: 'Pipoca',
+        foto: 'pipoca-irmaos.jpg',
+        legenda: 'Com os irmãos, no dia da adoção',
+        diasAtras: 430,
+      },
+      {
+        pet: 'Pipoca',
+        foto: 'pipoca-escondida.jpg',
+        legenda: 'O esconderijo favorito',
+        diasAtras: 20,
+      },
+      {
+        pet: 'Simba',
+        foto: 'simba-no-pc.jpg',
+        legenda: 'Fiscal do home office',
+        diasAtras: 12,
+      },
+    ];
+    for (const a of album) {
+      await db.fotoPet.create({
+        data: {
+          petId: pet[a.pet],
+          chave: chaveFotoDemonstracao(a.foto),
+          legenda: a.legenda,
+          tiradaEm: dataBrasilia(agora, -a.diasAtras),
+          enviadaPorId: a.porPedro ? pedro.id : donoDoPet[a.pet],
+        },
+      });
+    }
   }
 
   // Rotinas e um tratamento em andamento, para a tela Hoje do tutor abrir com o dia de verdade

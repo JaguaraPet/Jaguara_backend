@@ -353,6 +353,22 @@ model ContestacaoCnpj {
   @@map("contestacao_cnpj")
 }
 
+/// Álbum do pet: fotos que a família envia e que aparecem na linha do tempo.
+model FotoPet {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  petId        String   @map("pet_id") @db.Uuid
+  chave        String   @db.VarChar(512)
+  legenda      String?  @db.VarChar(200)
+  tiradaEm     DateTime @map("tirada_em") @db.Date
+  enviadaPorId String   @map("enviada_por_id") @db.Uuid
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  pet          Pet      @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_foto_pet_pet_id")
+  enviadaPor   Usuario  @relation(fields: [enviadaPorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_foto_pet_enviada_por_id")
+
+  @@index([petId, tiradaEm(sort: Desc)], map: "ix_foto_pet")
+  @@map("foto_pet")
+}
+
 /// Rotina criada pelo tutor (passeio, banho, antipulgas...): gera os itens do dia e os lembretes.
 model Rotina {
   id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -852,6 +868,7 @@ model Pet {
   documentoPet        DocumentoPet[]
   eventoCalendario    EventoCalendario[]
   memorial            Memorial?
+  fotoPet             FotoPet[]
   raca                Raca                  @relation(fields: [racaId], references: [id], onUpdate: NoAction, map: "fk_pet_raca_id")
   planoAlimentar      PlanoAlimentar[]
   registroAlimentacao RegistroAlimentacao[]
@@ -1182,6 +1199,7 @@ model Usuario {
   rotinaCriada            Rotina[]                  @relation("RotinaCriadaPor")
   registroRotina          RegistroRotina[]
   doseRegistrada          DoseRegistrada[]
+  fotoPet                 FotoPet[]
   perfil                  PerfilAcesso              @relation(fields: [perfilId], references: [id], onUpdate: NoAction, map: "fk_usuario_perfil_id")
 
   @@map("usuario")

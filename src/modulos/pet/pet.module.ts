@@ -7,6 +7,8 @@ import { PoliticaAcessoPet } from './aplicacao/politica-acesso-pet';
 import { ResponsaveisService } from './aplicacao/responsaveis.service';
 import { CompartilhamentosController } from './http/compartilhamentos.controller';
 import { PetsController } from './http/pets.controller';
+import { FotosPetService } from './aplicacao/fotos-pet.service';
+import { FotosPetController } from './http/fotos-pet.controller';
 import { ResponsaveisController } from './http/responsaveis.controller';
 
 @Module({
@@ -15,6 +17,7 @@ import { ResponsaveisController } from './http/responsaveis.controller';
     PetsController,
     CompartilhamentosController,
     ResponsaveisController,
+    FotosPetController,
   ],
   providers: [
     PetsService,
@@ -22,6 +25,7 @@ import { ResponsaveisController } from './http/responsaveis.controller';
     CompartilhamentosService,
     ResponsaveisService,
     CatalogoEspeciesService,
+    FotosPetService,
   ],
   exports: [PetsService, PoliticaAcessoPet],
 })
