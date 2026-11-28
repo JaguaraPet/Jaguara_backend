@@ -78,11 +78,44 @@ describe('LinhaDoTempoService (UC-35)', () => {
       'Atendimento',
       'Consulta',
     ]);
+    // Datas sem hora ao meio-dia UTC, para não virarem o dia anterior em Brasília.
+    expect(itens.find((i) => i.titulo === 'Vacina V10')?.data).toBe(
+      '2026-03-01T12:00:00.000Z',
+    );
     expect(politica.garantir).toHaveBeenCalledWith(
       expect.anything(),
       'p1',
       'LINHA_DO_TEMPO',
       'ler',
     );
+  });
+
+  it('não repete "Vacina" quando o nome já começa com a palavra', async () => {
+    const vazio = { findMany: jest.fn().mockResolvedValue([]) };
+    const prisma = {
+      vacinacao: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'v1',
+            nomeVacina: 'Vacina antirrábica',
+            dataAplicacao: new Date('2025-12-18'),
+          },
+        ]),
+      },
+      exame: vazio,
+      tratamentoMedicamentoso: vazio,
+      eventoCalendario: vazio,
+      atendimento: vazio,
+    };
+    const politica = { garantir: jest.fn().mockResolvedValue(undefined) };
+    const servico = new LinhaDoTempoService(
+      prisma as unknown as PrismaService,
+      politica as unknown as PoliticaSaude,
+    );
+    const itens = await servico.consultar(
+      { sub: 't1' } as UsuarioAutenticado,
+      'p1',
+    );
+    expect(itens.map((i) => i.titulo)).toEqual(['Vacina antirrábica']);
   });
 });
