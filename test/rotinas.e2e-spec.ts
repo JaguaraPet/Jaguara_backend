@@ -162,4 +162,47 @@ describe('Criador de rotinas e tela Hoje do tutor (API)', () => {
     });
     expect(pendentes).toBe(0);
   });
+
+  it('deve definir quem cuida hoje entre os responsáveis e recusar quem não é', async () => {
+    const bia = await prisma.usuario.findUniqueOrThrow({
+      where: { email: 'bia@exemplo.com' },
+    });
+    await como(tokenAna, http().put(`/v1/pets/${petId}/cuidador-hoje`))
+      .send({ tutorId: bia.id })
+      .expect(422);
+    await prisma.responsavelPet.create({
+      data: {
+        petId,
+        tutorId: bia.id,
+        tipo: 'ADICIONAL',
+        ativo: true,
+        dataVinculo: new Date(),
+      },
+    });
+    const definido = await como(
+      tokenAna,
+      http().put(`/v1/pets/${petId}/cuidador-hoje`),
+    )
+      .send({ tutorId: bia.id })
+      .expect(200);
+    expect(definido.body).toEqual({
+      tutorId: bia.id,
+      nome: 'Bia',
+      souEu: false,
+    });
+    const hoje = await como(tokenBia, http().get('/v1/tutor/hoje')).expect(200);
+    expect(
+      (
+        hoje.body as {
+          pets: { cuidadorHoje: unknown; responsaveis: unknown[] }[];
+        }
+      ).pets[0],
+    ).toMatchObject({
+      cuidadorHoje: { nome: 'Bia', souEu: true },
+    });
+    const responsaveis = (
+      hoje.body as { pets: { responsaveis: { nome: string }[] }[] }
+    ).pets[0].responsaveis.map((r) => r.nome);
+    expect(responsaveis).toContain('Ana');
+  });
 });

@@ -10,6 +10,7 @@ import {
 import { PoliticaAcessoPet } from '../../pet/aplicacao/politica-acesso-pet';
 import { ocorreEm } from '../dominio/rotina';
 import { celebracoesDoDia } from '../dominio/celebracoes';
+import { sugestoesDeServico } from '../dominio/sugestoes';
 import { Armazenamento } from '../../../compartilhado/arquivos/armazenamento';
 
 export interface ItemDoDia {
@@ -64,6 +65,14 @@ export class HojeTutorService {
         dataNascimento: true,
         criadoEm: true,
         raca: { select: { especie: { select: { nome: true } } } },
+        responsavelPet: {
+          where: { ativo: true },
+          select: { tutorId: true, tutor: { select: { nome: true } } },
+        },
+        cuidadorDoDia: {
+          where: { data: new Date(`${data}T00:00:00Z`) },
+          select: { tutorId: true, tutor: { select: { nome: true } } },
+        },
       },
       orderBy: { nome: 'asc' },
     });
@@ -241,6 +250,18 @@ export class HojeTutorService {
         itens: (itensPorPet.get(p.id) ?? []).sort((a, b) =>
           (a.horario ?? '99').localeCompare(b.horario ?? '99'),
         ),
+        // "Quem cuida hoje": só faz sentido quando há mais de um responsável.
+        responsaveis: p.responsavelPet.map((r) => ({
+          tutorId: r.tutorId,
+          nome: r.tutor.nome.split(' ')[0],
+        })),
+        cuidadorHoje: p.cuidadorDoDia[0]
+          ? {
+              tutorId: p.cuidadorDoDia[0].tutorId,
+              nome: p.cuidadorDoDia[0].tutor.nome.split(' ')[0],
+              souEu: p.cuidadorDoDia[0].tutorId === usuario.sub,
+            }
+          : null,
       })),
       agendamentos: agendamentos.map((a) => ({
         id: a.id,
@@ -254,6 +275,7 @@ export class HojeTutorService {
       vacinas: vacinas.sort((a, b) =>
         a.proximaDose.localeCompare(b.proximaDose),
       ),
+      sugestoes: await this.sugestoes(ids, agora),
       celebracoes: celebracoesDoDia(
         pets.map((p) => ({
           id: p.id,
@@ -263,6 +285,93 @@ export class HojeTutorService {
         })),
         data,
       ),
+    };
+  }
+
+  /** Lembretes do tipo "faz 2 meses do último banho", a partir do que o tutor já agendou. */
+  private async sugestoes(petIds: string[], agora: Date) {
+    if (petIds.length === 0) return [];
+    const desde = new Date(agora.getTime() - 730 * 86_400_000);
+    const [feitos, marcados] = await Promise.all([
+      this.prisma.agendamento.findMany({
+        where: {
+          petId: { in: petIds },
+          status: 'REALIZADO',
+          dataHoraInicio: { gte: desde },
+        },
+        select: {
+          petId: true,
+          dataHoraInicio: true,
+          pet: { select: { nome: true } },
+          servico: {
+            select: {
+              id: true,
+              nome: true,
+              categoria: true,
+              ativo: true,
+              empresa: { select: { nomeFantasia: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.agendamento.findMany({
+        where: {
+          petId: { in: petIds },
+          status: 'AGENDADO',
+          dataHoraInicio: { gte: agora },
+        },
+        select: { petId: true, servico: { select: { categoria: true } } },
+      }),
+    ]);
+    return sugestoesDeServico(
+      feitos
+        .filter((f) => f.servico.ativo)
+        .map((f) => ({
+          petId: f.petId,
+          petNome: f.pet.nome,
+          categoria: f.servico.categoria,
+          servicoId: f.servico.id,
+          servicoNome: f.servico.nome,
+          empresaNome: f.servico.empresa.nomeFantasia,
+          feitoEm: f.dataHoraInicio,
+        })),
+      new Set(marcados.map((m) => `${m.petId}:${m.servico.categoria}`)),
+      agora,
+    );
+  }
+
+  /** "Quem cuida hoje": o próprio tutor ou outro responsável ativo fica com o dia do pet. */
+  async definirCuidador(
+    usuario: UsuarioAutenticado,
+    petId: string,
+    tutorId?: string,
+    agora = new Date(),
+  ) {
+    const nivel = await this.politicaPet.nivel(usuario, petId);
+    if (nivel !== 'RESPONSAVEL_PRINCIPAL' && nivel !== 'RESPONSAVEL') {
+      throw Erros.semPermissao();
+    }
+    const quem = tutorId ?? usuario.sub;
+    const responsavel = await this.prisma.responsavelPet.findFirst({
+      where: { petId, tutorId: quem, ativo: true },
+      select: { tutor: { select: { nome: true } } },
+    });
+    if (!responsavel) {
+      throw Erros.dadosInvalidos(
+        'tutorId',
+        'Escolha um dos responsáveis pelo pet.',
+      );
+    }
+    const data = new Date(`${hojeBrasilia(agora)}T00:00:00Z`);
+    await this.prisma.cuidadorDoDia.upsert({
+      where: { petId_data: { petId, data } },
+      create: { petId, data, tutorId: quem },
+      update: { tutorId: quem, definidoEm: new Date() },
+    });
+    return {
+      tutorId: quem,
+      nome: responsavel.tutor.nome.split(' ')[0],
+      souEu: quem === usuario.sub,
     };
   }
 
