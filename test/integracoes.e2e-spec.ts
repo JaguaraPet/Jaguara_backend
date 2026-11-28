@@ -127,4 +127,44 @@ describe('UC-27 e UC-30 · Integrações e webhooks de saída (API)', () => {
     jobs = await fila.getJobs(['waiting', 'delayed', 'active']);
     expect(jobs).toHaveLength(0);
   });
+
+  it('CT-30-03: deve mudar a URL do webhook, recusar excluir integração em uso e excluir os dois', async () => {
+    const integracao = await como(
+      http().post('/v1/admin/integracoes').send({
+        nome: 'ERP da clínica',
+        tipo: 'OUTRA',
+        endpointUrl: 'https://erp.exemplo.com/api',
+        credenciais: 'token-erp-123',
+      }),
+    ).expect(201);
+    const integracaoId = (integracao.body as { id: string }).id;
+    const ligado = await como(
+      http()
+        .post('/v1/admin/webhooks')
+        .send({
+          url: 'https://erp.exemplo.com/avisos',
+          eventos: ['agendamento.criado'],
+          metodoAutenticacao: 'HMAC_SHA256',
+          integracaoId,
+        }),
+    ).expect(201);
+    const ligadoId = (ligado.body as { id: string }).id;
+    const alterado = await como(
+      http()
+        .patch(`/v1/admin/webhooks/${ligadoId}`)
+        .send({ url: 'https://erp.exemplo.com/avisos-v2' }),
+    ).expect(200);
+    expect(alterado.body).toMatchObject({
+      url: 'https://erp.exemplo.com/avisos-v2',
+    });
+    const emUso = await como(
+      http().delete(`/v1/admin/integracoes/${integracaoId}`),
+    ).expect(409);
+    expect(emUso.body).toMatchObject({ codigo: 'INTEGRACAO_EM_USO' });
+    await como(http().delete(`/v1/admin/webhooks/${ligadoId}`)).expect(204);
+    await como(http().delete(`/v1/admin/integracoes/${integracaoId}`)).expect(
+      204,
+    );
+    await como(http().delete(`/v1/admin/webhooks/${ligadoId}`)).expect(404);
+  });
 });
