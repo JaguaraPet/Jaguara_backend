@@ -55,9 +55,20 @@ export class NovoFuncionarioDto {
   perfilId: string;
 }
 
-export class AlterarPerfilDto {
+export class AlterarFuncionarioDto {
+  @IsOptional()
   @IsUUID('all', { message: 'Escolha um perfil de acesso' })
-  perfilId: string;
+  perfilId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  nome?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  cargo?: string;
 }
 
 @SomenteEnterprise()
@@ -101,25 +112,21 @@ export class FuncionariosController {
     return this.funcionarios.cadastrar(usuario, empresaId, dto);
   }
 
-  /** UC-16: troca o perfil de acesso do funcionário. */
+  /** UC-19 FA01 e UC-16: corrige nome e cargo ou troca o perfil de acesso. */
   @Permissoes('funcionario:editar')
   @Auditar({
-    acao: 'PERFIL_FUNCIONARIO_ALTERADO',
+    acao: 'FUNCIONARIO_ALTERADO',
     entidade: 'FuncionarioEnterprise',
     nivel: 'ALERTA',
     parametro: 'funcionarioId',
   })
   @Patch('funcionarios/:funcionarioId')
-  alterarPerfil(
+  alterar(
     @UsuarioAtual() usuario: UsuarioAutenticado,
     @Param('funcionarioId', ParseUUIDPipe) funcionarioId: string,
-    @Body() dto: AlterarPerfilDto,
+    @Body() dto: AlterarFuncionarioDto,
   ): Promise<Funcionario> {
-    return this.funcionarios.alterarPerfil(
-      usuario,
-      funcionarioId,
-      dto.perfilId,
-    );
+    return this.funcionarios.alterar(usuario, funcionarioId, dto);
   }
 
   /** UC-19, RN23: desliga e revoga todos os acessos. */

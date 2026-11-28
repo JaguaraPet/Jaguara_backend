@@ -221,12 +221,36 @@ describe('FuncionariosService', () => {
 
   it('deve trocar o perfil e encerrar as sessões quando a empresa altera o funcionário (RN20)', async () => {
     prisma.funcionarioEnterprise.findUnique.mockResolvedValue(registro);
-    await servico.alterarPerfil(empresa, 'f1', 'p1');
+    await servico.alterar(empresa, 'f1', { perfilId: 'p1' });
     expect(prisma.usuario.update).toHaveBeenCalledWith({
       where: { id: 'f1' },
       data: { perfilId: 'p1' },
     });
     expect(revogadas.revogar).toHaveBeenCalledTimes(2);
+  });
+
+  it('deve corrigir nome e cargo sem encerrar as sessões (UC-19 FA01)', async () => {
+    prisma.funcionarioEnterprise.findUnique.mockResolvedValue(registro);
+    await servico.alterar(empresa, 'f1', {
+      nome: ' Júlia Reis ',
+      cargo: ' ',
+    });
+    expect(prisma.funcionarioEnterprise.update).toHaveBeenCalledWith({
+      where: { id: 'f1' },
+      data: { nome: 'Júlia Reis', cargo: null },
+    });
+    expect(prisma.usuario.update).not.toHaveBeenCalled();
+    expect(revogadas.revogar).not.toHaveBeenCalled();
+    expect(await codigo(servico.alterar(empresa, 'f1', { nome: '' }))).toBe(
+      'DADOS_INVALIDOS',
+    );
+    prisma.funcionarioEnterprise.findUnique.mockResolvedValue({
+      ...registro,
+      ativo: false,
+    });
+    expect(
+      await codigo(servico.alterar(empresa, 'f1', { cargo: 'Tosador' })),
+    ).toBe('FUNCIONARIO_DESLIGADO');
   });
 
   it('deve desativar a conta e revogar todas as sessões quando desliga o funcionário (RN23)', async () => {

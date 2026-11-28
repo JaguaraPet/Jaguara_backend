@@ -191,18 +191,45 @@ export class FuncionariosService {
    * Troca o perfil de acesso (UC-16, RN20). As sessões abertas são encerradas para as
    * permissões novas valerem na hora.
    */
-  async alterarPerfil(
+  /**
+   * Corrige nome e cargo (UC-19 FA01) ou troca o perfil de acesso (UC-16). Só a troca de perfil
+   * encerra as sessões, para o novo perfil valer na hora (RN20).
+   */
+  async alterar(
     usuario: UsuarioAutenticado,
     funcionarioId: string,
-    perfilId: string,
+    dados: { perfilId?: string; nome?: string; cargo?: string },
   ): Promise<Funcionario> {
     const funcionario = await this.buscar(usuario, funcionarioId);
-    await this.garantirPerfilDaEmpresa(perfilId, funcionario.empresaId);
-    await this.prisma.usuario.update({
-      where: { id: funcionarioId },
-      data: { perfilId },
-    });
-    await this.encerrarSessoes(funcionarioId);
+    if (!funcionario.ativo) {
+      throw Erros.conflito(
+        'FUNCIONARIO_DESLIGADO',
+        'Funcionário desligado não pode ser alterado.',
+      );
+    }
+    const nome = dados.nome?.trim();
+    if (dados.nome !== undefined && !nome) {
+      throw Erros.dadosInvalidos('nome', 'Informe o nome');
+    }
+    if (nome || dados.cargo !== undefined) {
+      await this.prisma.funcionarioEnterprise.update({
+        where: { id: funcionarioId },
+        data: {
+          ...(nome ? { nome } : {}),
+          ...(dados.cargo !== undefined
+            ? { cargo: dados.cargo.trim() || null }
+            : {}),
+        },
+      });
+    }
+    if (dados.perfilId) {
+      await this.garantirPerfilDaEmpresa(dados.perfilId, funcionario.empresaId);
+      await this.prisma.usuario.update({
+        where: { id: funcionarioId },
+        data: { perfilId: dados.perfilId },
+      });
+      await this.encerrarSessoes(funcionarioId);
+    }
     return this.paraResposta(
       await this.prisma.funcionarioEnterprise.findUniqueOrThrow({
         where: { id: funcionarioId },

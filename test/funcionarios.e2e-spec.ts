@@ -200,6 +200,26 @@ describe('UC-19 · Funcionários da empresa (API)', () => {
       .expect(200);
   });
 
+  it('CT-19-03: deve corrigir nome e cargo do funcionário sem tirar o acesso dele', async () => {
+    const funcionario = await prisma.usuario.findUniqueOrThrow({
+      where: { email: 'rafa@exemplo.com' },
+    });
+    const tokenAntes = await entrar('rafa@exemplo.com');
+    const alterado = await comEmpresa(
+      http().patch(`/v1/funcionarios/${funcionario.id}`),
+    )
+      .send({ nome: 'Rafael Souza', cargo: 'Tosador' })
+      .expect(200);
+    expect(alterado.body).toMatchObject({
+      nome: 'Rafael Souza',
+      cargo: 'Tosador',
+    });
+    await http()
+      .get(`/v1/empresas/${empresaId}/funcionarios`)
+      .set('Authorization', `Bearer ${tokenAntes}`)
+      .expect(200);
+  });
+
   it('CT-19-02: deve revogar todas as sessões na hora quando a empresa remove o funcionário (RN23)', async () => {
     const funcionario = await prisma.usuario.findUniqueOrThrow({
       where: { email: 'rafa@exemplo.com' },
