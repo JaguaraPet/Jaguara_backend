@@ -1,3 +1,4 @@
+import { RecebimentosService } from './recebimentos.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import {
   podeMudar,
   PREFIXO_PROVISORIO,
 } from '../dominio/pagamento';
+import { emailDoPagador } from '../dominio/pagador';
 import type {
   DadosBoleto,
   EnderecoPagador,
@@ -64,11 +66,16 @@ export class PagamentosService {
     private readonly assinaturas: AssinaturasService,
     private readonly webhooks: PublicadorWebhook,
     config: ConfigService<Ambiente, true>,
+    private readonly recebimentos?: RecebimentosService,
   ) {
     this.cifragem = new Cifragem(
       config.get('CHAVE_CRIPTOGRAFIA', { infer: true }),
     );
+    this.pagadorTeste = config.get('MP_PAGADOR_TESTE', { infer: true });
   }
+
+  /** E-mail da compradora de teste, só no ambiente de teste do Mercado Pago. */
+  private readonly pagadorTeste?: string;
 
   /**
    * CT-44-01 e CT-44-02: grava o pagamento PENDENTE com o preço contratado (RN27), cria a
@@ -164,14 +171,22 @@ export class PagamentosService {
       where: { id: usuario.sub },
       select: { email: true },
     });
+    // Marketplace: o serviço de uma empresa é cobrado em nome dela, com a taxa da plataforma.
+    const vendedor = cobravel.recebedorId
+      ? await this.recebimentos?.vendedor(
+          cobravel.recebedorId,
+          pagamento.valor.toNumber(),
+        )
+      : null;
     let cobranca: SituacaoCobranca;
     try {
       cobranca = await this.gateway.criarCobranca({
+        ...(vendedor ? { vendedor } : {}),
         pagamentoId: pagamento.id,
         valor: pagamento.valor.toNumber(),
         metodo: pedido.metodo,
         descricao: cobravel.descricao,
-        emailPagador: email,
+        emailPagador: emailDoPagador(email, this.pagadorTeste),
         cartao: cartao
           ? {
               token: pedido.tokenCartao!,
@@ -349,7 +364,13 @@ export class PagamentosService {
       },
     });
     if (!pagamento) return null;
-    const situacao = await this.gateway.consultar(codigoTransacao);
+    const tokenVendedor = pagamento.recebedorId
+      ? await this.recebimentos?.tokenDaEmpresa(pagamento.recebedorId)
+      : undefined;
+    const situacao = await this.gateway.consultar(
+      codigoTransacao,
+      tokenVendedor,
+    );
     if (!situacao || !podeMudar(pagamento.status, situacao.status))
       return pagamento.status;
 

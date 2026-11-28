@@ -69,6 +69,11 @@ export const esquemaAmbiente = z.object({
     (valor) => (valor === '' ? undefined : valor),
     z.string().optional(),
   ),
+  /** Aplicação de marketplace do Mercado Pago (OAuth): com elas, o pagamento cai na conta da empresa. */
+  MP_CLIENT_ID: z.string().optional(),
+  MP_CLIENT_SECRET: z.string().optional(),
+  /** Taxa da plataforma sobre cada pagamento pelo app, em %. */
+  MP_TAXA_PLATAFORMA: z.coerce.number().min(0).max(30).default(0),
   // Vazio no .env.example conta como não informado.
   URL_API_PUBLICA: z.preprocess(
     (valor) => (valor === '' ? undefined : valor),

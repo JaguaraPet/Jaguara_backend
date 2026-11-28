@@ -334,7 +334,7 @@ describe('PagamentosService (UC-44, RN39)', () => {
       tokenCartao: 'tok',
       bandeiraCartao: 'visa',
     });
-    expect(gateway.consultar).toHaveBeenCalledWith('123');
+    expect(gateway.consultar).toHaveBeenCalledWith('123', undefined);
     expect(pagamento).toMatchObject({
       status: 'RECUSADO',
       motivoRecusa: 'Saldo ou limite insuficiente.',
