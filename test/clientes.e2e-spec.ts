@@ -363,4 +363,51 @@ describe('UC-21 · Clientes da empresa com e sem conta (API)', () => {
       (lista.body as Cliente[]).map((c) => c.consentimento).sort(),
     ).toEqual(['REVOGADO', 'VIGENTE', 'VIGENTE', 'VIGENTE']);
   });
+
+  it('CT-21-07: deve corrigir nome e contato do cliente e recusar observações sem consentimento', async () => {
+    const lista = await autorizado(
+      http().get(`/v1/empresas/${empresaId}/clientes`),
+    ).expect(200);
+    const vigente = (lista.body as Cliente[]).find(
+      (c) => c.consentimento === 'VIGENTE',
+    )!;
+    const alterado = await autorizado(
+      http().patch(`/v1/empresas/${empresaId}/clientes/${vigente.id}`),
+    )
+      .send({
+        nome: '  Joana Prado  ',
+        telefone: '11955554444',
+        email: 'Joana@Exemplo.com',
+        observacoes: 'Prefere horários de manhã',
+      })
+      .expect(200);
+    expect(alterado.body).toMatchObject({
+      nome: 'Joana Prado',
+      telefone: '11955554444',
+      email: 'joana@exemplo.com',
+      observacoes: 'Prefere horários de manhã',
+    });
+    await autorizado(
+      http().patch(`/v1/empresas/${empresaId}/clientes/${vigente.id}`),
+    )
+      .send({ nome: '   ' })
+      .expect(422);
+
+    const pendente = await autorizado(
+      http().post(`/v1/empresas/${empresaId}/clientes`),
+    )
+      .send({
+        nome: 'Caio',
+        email: 'caio.pendente@exemplo.com',
+        meioConsentimento: 'LINK_DIGITAL',
+      })
+      .expect(201);
+    await autorizado(
+      http().patch(
+        `/v1/empresas/${empresaId}/clientes/${(pendente.body as Cliente).id}`,
+      ),
+    )
+      .send({ observacoes: 'Alergia a frango' })
+      .expect(422);
+  });
 });
