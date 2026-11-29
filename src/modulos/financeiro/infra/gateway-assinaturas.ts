@@ -168,7 +168,11 @@ export class GatewayAssinaturasRoteado extends GatewayAssinaturas {
 
   private async gateway(): Promise<GatewayAssinaturas> {
     const { accessToken } = await this.credenciais.atual();
-    if (!accessToken) return this.simuladoInterno;
+    if (!accessToken) {
+      // Produção sem a conta do Mercado Pago: indisponível, nunca ativada sem pagamento.
+      if (!this.credenciais.podeSimular()) throw new GatewayIndisponivel();
+      return this.simuladoInterno;
+    }
     if (this.real?.token !== accessToken) {
       this.real = {
         token: accessToken,

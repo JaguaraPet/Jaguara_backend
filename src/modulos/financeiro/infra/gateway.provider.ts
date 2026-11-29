@@ -7,7 +7,10 @@ import {
   GatewayPagamento,
   NovoCheckout,
 } from '../dominio/pagamento';
-import { GatewayMercadoPago } from './gateway-mercado-pago';
+import {
+  GatewayIndisponivel,
+  GatewayMercadoPago,
+} from './gateway-mercado-pago';
 import { GatewaySimulado } from './gateway-simulado';
 
 /**
@@ -27,7 +30,11 @@ export class GatewayRoteado implements GatewayPagamento {
 
   private async gateway(): Promise<GatewayPagamento> {
     const { accessToken } = await this.credenciais.atual();
-    if (!accessToken) return this.simulado;
+    if (!accessToken) {
+      // Produção sem a conta do Mercado Pago: indisponível, nunca aprovado de mentira.
+      if (!this.credenciais.podeSimular()) throw new GatewayIndisponivel();
+      return this.simulado;
+    }
     if (this.real?.token !== accessToken) {
       this.real = {
         token: accessToken,

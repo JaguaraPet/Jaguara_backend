@@ -71,4 +71,22 @@ describe('CredenciaisPagamentoService (conta do Jaguara)', () => {
     });
     expect(await nada.servico.simulado()).toBe(true);
   });
+
+  it('não deve simular pagamento na produção sem a conta do Mercado Pago (só na demonstração)', async () => {
+    const { servico: desenvolvimento } = montar(null, {
+      NODE_ENV: 'development',
+    });
+    expect(await desenvolvimento.simulado()).toBe(true);
+    const { servico: producao } = montar(null, {
+      NODE_ENV: 'production',
+      DEMONSTRACAO_HABILITADA: false,
+    });
+    expect(producao.podeSimular()).toBe(false);
+    expect(await producao.simulado()).toBe(false);
+    const { servico: previa } = montar(null, {
+      NODE_ENV: 'production',
+      DEMONSTRACAO_HABILITADA: true,
+    });
+    expect(await previa.simulado()).toBe(true);
+  });
 });
