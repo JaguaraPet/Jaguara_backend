@@ -1,0 +1,75 @@
+# Monitor externo de disponibilidade (RNF02, JAG-211): a cada 5 minutos confere se a API, a web,
+# o app web e a demonstração respondem. Fora do ar, abre uma issue "Fora do ar" (o GitHub avisa por
+# e-mail quem acompanha o repositório); quando tudo volta, comenta e fecha a issue.
+# O histórico das execuções é o registro de disponibilidade.
+name: Monitoramento
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: monitoramento
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Conferir se o Jaguara está no ar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir os endereços
+        id: conferir
+        run: |
+          falhas=""
+          for url in \
+            https://api.jaguarapet.com.br/v1/health \
+            https://jaguarapet.com.br/ \
+            https://app.jaguarapet.com.br/ \
+            https://tutor.jaguarapet.com.br/ \
+            https://api.previa.jaguarapet.com.br/v1/health \
+            https://app.previa.jaguarapet.com.br/; do
+            ok=0
+            # Três tentativas, para uma falha de rede passageira não virar alerta.
+            for tentativa in 1 2 3; do
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
+              if [ "$codigo" = "200" ]; then ok=1; break; fi
+              sleep 10
+            done
+            echo "$url -> $codigo"
+            if [ "$ok" != "1" ]; then falhas="$falhas;$url (HTTP $codigo)"; fi
+          done
+          echo "falhas=$falhas" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir ou fechar o alerta
+        uses: actions/github-script@v7
+        env:
+          FALHAS: ${{ steps.conferir.outputs.falhas }}
+        with:
+          script: |
+            const titulo = 'Fora do ar';
+            const falhas = (process.env.FALHAS || '').replace(/^;/, '').trim();
+            const { data: abertas } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
+            });
+            const aberta = abertas.find((i) => i.title === titulo && !i.pull_request);
+            const execucao = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            if (falhas && !aberta) {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo, title: titulo,
+                body: `O monitor não conseguiu acessar:\n\n${falhas.split(';').filter(Boolean).map((f) => `- ${f}`).join('\n')}\n\nExecução: ${execucao}`,
+              });
+            } else if (!falhas && aberta) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: aberta.number,
+                body: `Tudo de volta no ar (${execucao}).`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: aberta.number, state: 'closed',
+              });
+            }
+            if (falhas) core.setFailed(`Fora do ar: ${falhas}`);
