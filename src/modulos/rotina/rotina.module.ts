@@ -20,6 +20,7 @@ import { RacaoController } from './http/racao.controller';
 import { RotinasService } from './aplicacao/rotinas.service';
 import {
   CalendarioGoogle,
+  CalendarioIndisponivel,
   CalendarioSimulado,
   PROVEDOR_CALENDARIO,
 } from './infra/provedor-calendario';
@@ -45,14 +46,21 @@ import {
     PasseiosService,
     RacaoService,
     {
-      // Sem as credenciais do Google, o calendário é simulado (desenvolvimento e testes).
+      // Sem as credenciais do Google, o calendário é simulado no desenvolvimento, nos testes e na
+      // demonstração; na produção ele fica indisponível, sem conectar uma conta de exemplo.
       provide: PROVEDOR_CALENDARIO,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Ambiente, true>) => {
         const id = config.get('GOOGLE_CLIENT_ID', { infer: true });
         const segredo = config.get('GOOGLE_CLIENT_SECRET', { infer: true });
-        return id && segredo
-          ? new CalendarioGoogle(id, segredo)
+        if (id && segredo) return new CalendarioGoogle(id, segredo);
+        const producao =
+          config.get('NODE_ENV', { infer: true }) === 'production';
+        const demonstracao = config.get('DEMONSTRACAO_HABILITADA', {
+          infer: true,
+        });
+        return producao && !demonstracao
+          ? new CalendarioIndisponivel()
           : new CalendarioSimulado();
       },
     },

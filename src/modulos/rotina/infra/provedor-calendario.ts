@@ -1,8 +1,9 @@
+import { Erros } from '../../../compartilhado/erros/erro-negocio';
 import type { EventoExterno } from '../dominio/calendario-externo';
 
 /** Porta do calendário externo (UC-09). */
 export interface ProvedorCalendario {
-  readonly nome: 'google' | 'simulado';
+  readonly nome: 'google' | 'simulado' | 'indisponivel';
   /** Endereço de consentimento do provedor; ele volta para `retorno` com code e state. */
   urlAutorizacao(estado: string, retorno: string): string;
   /** Troca o código pelo token de atualização e a conta do usuário no provedor. */
@@ -182,5 +183,32 @@ export class CalendarioSimulado implements ProvedorCalendario {
         inicio: dia(5, 15),
       },
     ]);
+  }
+}
+
+/**
+ * Produção sem as credenciais do Google: nada de conta de exemplo. Conectar e sincronizar
+ * respondem que a agenda do Google ainda não está ligada, e o app mostra a mensagem.
+ */
+export class CalendarioIndisponivel implements ProvedorCalendario {
+  readonly nome = 'indisponivel' as const;
+
+  private erro() {
+    return Erros.conflito(
+      'CALENDARIO_INDISPONIVEL',
+      'A agenda do Google ainda não está disponível no Jaguara.',
+    );
+  }
+
+  urlAutorizacao(): string {
+    throw this.erro();
+  }
+
+  trocarCodigo(): Promise<{ tokenAtualizacao: string; conta: string }> {
+    return Promise.reject(this.erro());
+  }
+
+  listarEventos(): Promise<EventoExterno[]> {
+    return Promise.reject(this.erro());
   }
 }
