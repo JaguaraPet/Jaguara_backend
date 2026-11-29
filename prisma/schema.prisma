@@ -962,6 +962,8 @@ model Notificacao {
   canal          CanalNotificacao
   dataProgramada DateTime          @map("data_programada") @db.Timestamptz(6)
   dataEnvio      DateTime?         @map("data_envio") @db.Timestamptz(6)
+  /// Quando o destinatário abriu o aviso no sino do app; vazio = não lido.
+  lidaEm         DateTime?         @map("lida_em") @db.Timestamptz(6)
   status         StatusNotificacao
   tentativas     Int
   destinatarioId String            @map("destinatario_id") @db.Uuid

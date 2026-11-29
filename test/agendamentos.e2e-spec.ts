@@ -252,6 +252,33 @@ describe('UC-39 e UC-24 · Agendamento pela empresa e agenda (API)', () => {
     await autorizado(http().post(`/v1/agendamentos/${id}/cancelamento`))
       .send({})
       .expect(409);
+
+    // UC-31: os dois avisos também entram no sino do app (e viram push pelo worker).
+    const sino = await http()
+      .get('/v1/notificacoes')
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(200);
+    const titulos = (sino.body as { titulo: string }[]).map((n) => n.titulo);
+    expect(titulos).toEqual(
+      expect.arrayContaining(['Horário alterado', 'Agendamento cancelado']),
+    );
+    // O worker entrega: os avisos contam como não lidos até a pessoa abrir.
+    await prisma.notificacao.updateMany({
+      where: { origemTipo: 'AVISO_AGENDAMENTO', origemId: id },
+      data: { status: 'ENVIADA', dataEnvio: new Date() },
+    });
+    const naoLidas = await http()
+      .get('/v1/notificacoes/nao-lidas')
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(200);
+    expect((naoLidas.body as { total: number }).total).toBeGreaterThanOrEqual(
+      2,
+    );
+    const zerado = await http()
+      .post('/v1/notificacoes/leitura')
+      .set('Authorization', `Bearer ${tokenTutor}`)
+      .expect(201);
+    expect(zerado.body).toEqual({ total: 0 });
   });
 
   it('UC-24 FA15: a remarcação espera o aceite do tutor no app; aceitar confirma e recusar cancela', async () => {

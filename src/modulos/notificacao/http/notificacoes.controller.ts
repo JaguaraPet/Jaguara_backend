@@ -84,6 +84,32 @@ export class NotificacoesController {
     return this.configuracoes.notificacoes(usuario);
   }
 
+  /** Número do sino e do ícone do app (avisos recebidos e ainda não abertos). */
+  @Autenticado()
+  @Get('nao-lidas')
+  naoLidas(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<{ total: number }> {
+    return this.configuracoes.naoLidas(usuario);
+  }
+
+  @Autenticado()
+  @Post('leitura')
+  marcarTodas(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<{ total: number }> {
+    return this.configuracoes.marcarTodasLidas(usuario);
+  }
+
+  @Autenticado()
+  @Post(':notificacaoId/leitura')
+  marcarLida(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('notificacaoId', ParseUUIDPipe) notificacaoId: string,
+  ): Promise<{ total: number }> {
+    return this.configuracoes.marcarLida(usuario, notificacaoId);
+  }
+
   @Permissoes('notificacao:configurar')
   @Get('configuracoes')
   configuracoesDoUsuario(

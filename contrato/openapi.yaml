@@ -2047,6 +2047,42 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Notificacao' }
+  /notificacoes/nao-lidas:
+    get:
+      tags: [Rotina]
+      summary: Número do sino e do ícone do app (avisos recebidos e ainda não abertos)
+      responses:
+        '200':
+          description: Total de avisos não lidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+  /notificacoes/leitura:
+    post:
+      tags: [Rotina]
+      summary: Marcar todas como lidas
+      responses:
+        '201':
+          description: O sino fica zerado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+  /notificacoes/{notificacaoId}/leitura:
+    parameters:
+      - in: path
+        name: notificacaoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Rotina]
+      summary: Marcar um aviso como lido (ao abrir no sino ou tocar no push)
+      responses:
+        '201':
+          description: Quantos avisos continuam não lidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /notificacoes/{notificacaoId}/adiamento:
     parameters:
       - in: path
@@ -8268,6 +8304,12 @@ components:
         dataProgramada: { type: string, format: date-time }
         dataEnvio: { type: string, format: date-time }
         status: { type: string, enum: [AGENDADA, ENVIADA, FALHOU, CANCELADA] }
+        lida: { type: boolean, description: Aviso recebido que a pessoa já abriu no sino. }
+    TotalNaoLidas:
+      type: object
+      required: [total]
+      properties:
+        total: { type: integer, minimum: 0 }
     ConfiguracaoNotificacao:
       type: object
       properties:

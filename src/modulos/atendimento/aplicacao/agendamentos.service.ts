@@ -402,6 +402,7 @@ export class AgendamentosService {
       dados.petId,
       planejados.map((p) => p.servico.nome).join(' + '),
       planejados[0].inicio,
+      criados[0].id,
     );
     for (const criado of criados) {
       await this.lembretes.programar(criado.id);
@@ -1223,6 +1224,27 @@ export class AgendamentosService {
           }
         : {}),
     });
+    const curto = (d: Date) =>
+      d.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        dateStyle: 'short',
+        timeStyle: 'short',
+      });
+    const empresa = s.servico.empresa.nomeFantasia;
+    await this.avisarNoApp(
+      s.tutorId,
+      !aceita
+        ? 'Pedido recusado'
+        : outroHorario
+          ? 'Pedido aceito em outro horário'
+          : 'Pedido aceito',
+      !aceita
+        ? `${empresa} não pode atender ${s.servico.nome} de ${s.pet.nome} em ${curto(s.dataHoraDesejada)}.${motivo ? ` Motivo: ${motivo}` : ''}`
+        : outroHorario
+          ? `${empresa} propôs ${curto(outroHorario)} para ${s.servico.nome} de ${s.pet.nome}. Abra a agenda para aceitar ou recusar.`
+          : `${empresa} confirmou ${s.servico.nome} de ${s.pet.nome} em ${curto(s.dataHoraDesejada)}.`,
+      { tipo: 'SOLICITACAO', id: solicitacaoId },
+    );
   }
 
   private async buscar(agendamentoId: string) {
@@ -1411,9 +1433,54 @@ export class AgendamentosService {
         ...(mudanca.motivo ? { motivo: mudanca.motivo } : {}),
       },
     );
+    const curto = (d: Date) =>
+      d.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        dateStyle: 'short',
+        timeStyle: 'short',
+      });
+    await this.avisarNoApp(
+      responsavel.tutorId,
+      mudanca.novaDataHora ? 'Horário alterado' : 'Agendamento cancelado',
+      mudanca.novaDataHora
+        ? `${a.servico.empresa.nomeFantasia} mudou ${a.servico.nome} de ${responsavel.pet.nome} de ${curto(inicioAnterior)} para ${curto(mudanca.novaDataHora)}. Abra a agenda para aceitar ou recusar.`
+        : `${a.servico.empresa.nomeFantasia} cancelou ${a.servico.nome} de ${responsavel.pet.nome} de ${curto(inicioAnterior)}.${mudanca.motivo ? ` Motivo: ${mudanca.motivo}` : ''}`,
+      { tipo: 'AGENDAMENTO', id: agendamentoId },
+    );
   }
 
-  private async avisarTutor(petId: string, servico: string, inicio: Date) {
+  /**
+   * Aviso no app do tutor (UC-31): entra no sino na hora e o worker manda o push em até 1 minuto.
+   * Vale para tudo o que a empresa faz no agendamento ou no pedido dele.
+   */
+  private async avisarNoApp(
+    destinatarioId: string,
+    titulo: string,
+    mensagem: string,
+    origem: { tipo: 'AGENDAMENTO' | 'SOLICITACAO'; id: string },
+  ) {
+    await this.prisma.notificacao.create({
+      data: {
+        destinatarioId,
+        titulo,
+        mensagem,
+        canal: 'PUSH',
+        dataProgramada: new Date(),
+        status: 'AGENDADA',
+        tentativas: 0,
+        // Tipo próprio: cancelar ou remarcar os lembretes do agendamento não apaga o aviso.
+        origemTipo: `AVISO_${origem.tipo}`,
+        origemId: origem.id,
+      },
+    });
+  }
+
+  private async avisarTutor(
+    petId: string,
+    servico: string,
+    inicio: Date,
+    agendamentoId: string,
+  ) {
     const responsavel = await this.prisma.responsavelPet.findFirst({
       where: { petId, tipo: 'PRINCIPAL', ativo: true },
       include: {
@@ -1433,6 +1500,19 @@ export class AgendamentosService {
           timeZone: 'America/Sao_Paulo',
         }),
       },
+    );
+    await this.avisarNoApp(
+      responsavel.tutorId,
+      'Novo agendamento',
+      `${servico} de ${responsavel.pet.nome} em ${inicio.toLocaleString(
+        'pt-BR',
+        {
+          timeZone: 'America/Sao_Paulo',
+          dateStyle: 'short',
+          timeStyle: 'short',
+        },
+      )}.`,
+      { tipo: 'AGENDAMENTO', id: agendamentoId },
     );
   }
 

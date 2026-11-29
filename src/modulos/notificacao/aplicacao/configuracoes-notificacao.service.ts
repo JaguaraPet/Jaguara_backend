@@ -21,7 +21,12 @@ export interface Notificacao {
   dataProgramada: string;
   dataEnvio?: string;
   status: 'AGENDADA' | 'ENVIADA' | 'FALHOU' | 'CANCELADA';
+  /** Aviso recebido que a pessoa já abriu no sino. */
+  lida: boolean;
 }
+
+/** Recebido e ainda não aberto: conta no número do sino e do ícone do app. */
+export const NAO_LIDA = { status: 'ENVIADA' as const, lidaEm: null };
 
 /** Preferências de notificação (RN37) e a caixa de notificações do usuário (UC-31). */
 @Injectable()
@@ -149,6 +154,7 @@ export class ConfiguracoesNotificacaoService {
     canal: Canal;
     dataProgramada: Date;
     dataEnvio: Date | null;
+    lidaEm: Date | null;
     status: Notificacao['status'];
   }): Notificacao {
     return {
@@ -159,6 +165,7 @@ export class ConfiguracoesNotificacaoService {
       dataProgramada: n.dataProgramada.toISOString(),
       dataEnvio: n.dataEnvio?.toISOString(),
       status: n.status,
+      lida: !!n.lidaEm,
     };
   }
 
@@ -173,5 +180,42 @@ export class ConfiguracoesNotificacaoService {
       take: 50,
     });
     return lista.map((n) => this.paraResposta(n));
+  }
+
+  /** Número do sino e do ícone do app: avisos recebidos e ainda não abertos. */
+  async naoLidas(usuario: UsuarioAutenticado): Promise<{ total: number }> {
+    const total = await this.prisma.notificacao.count({
+      where: { destinatarioId: usuario.sub, ...NAO_LIDA },
+    });
+    return { total };
+  }
+
+  /** Abre um aviso: sai da contagem de não lidas. Só o dono marca o próprio aviso. */
+  async marcarLida(
+    usuario: UsuarioAutenticado,
+    notificacaoId: string,
+  ): Promise<{ total: number }> {
+    const { count } = await this.prisma.notificacao.updateMany({
+      where: { id: notificacaoId, destinatarioId: usuario.sub, lidaEm: null },
+      data: { lidaEm: new Date() },
+    });
+    if (count === 0) {
+      const existe = await this.prisma.notificacao.count({
+        where: { id: notificacaoId, destinatarioId: usuario.sub },
+      });
+      if (existe === 0) throw Erros.naoEncontrado('Aviso não encontrado');
+    }
+    return this.naoLidas(usuario);
+  }
+
+  /** "Marcar todas como lidas" no sino. */
+  async marcarTodasLidas(
+    usuario: UsuarioAutenticado,
+  ): Promise<{ total: number }> {
+    await this.prisma.notificacao.updateMany({
+      where: { destinatarioId: usuario.sub, ...NAO_LIDA },
+      data: { lidaEm: new Date() },
+    });
+    return { total: 0 };
   }
 }
