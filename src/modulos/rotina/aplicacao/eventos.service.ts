@@ -17,7 +17,7 @@ export interface Evento {
   dataHoraInicio: string;
   dataHoraFim?: string;
   local?: string;
-  origem: 'MANUAL' | 'AGENDAMENTO' | 'CALENDARIO_EXTERNO';
+  origem: 'MANUAL' | 'AGENDAMENTO';
   /** Agendamento com empresa: o responsável já confirmou a presença. */
   confirmado?: boolean;
   /** Remarcado pela empresa, esperando o tutor aceitar: o horário anterior. */

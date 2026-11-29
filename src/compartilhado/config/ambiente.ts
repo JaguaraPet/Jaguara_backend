@@ -87,15 +87,6 @@ export const esquemaAmbiente = z.object({
     (valor) => valor === 'true' || valor === true,
     z.boolean(),
   ),
-  // Google Agenda (UC-09). Sem as duas, o calendário externo é simulado.
-  GOOGLE_CLIENT_ID: z.preprocess(
-    (valor) => (valor === '' ? undefined : valor),
-    z.string().optional(),
-  ),
-  GOOGLE_CLIENT_SECRET: z.preprocess(
-    (valor) => (valor === '' ? undefined : valor),
-    z.string().optional(),
-  ),
   // Login social (UC-02 FA04, RF46): IDs de cliente aceitos no id_token. Vazios: login social desligado.
   GOOGLE_LOGIN_CLIENT_IDS: z.preprocess(
     (valor) => (valor === '' ? undefined : valor),

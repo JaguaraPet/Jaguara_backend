@@ -133,22 +133,6 @@ model Atendimento {
   @@map("atendimento")
 }
 
-model CalendarioExterno {
-  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  provedor            ProvedorCalendario
-  contaExterna        String             @map("conta_externa") @db.VarChar(255)
-  tokenAutorizacao    String             @map("token_autorizacao") @db.VarChar(255)
-  autorizado          Boolean
-  ultimaSincronizacao DateTime?          @map("ultima_sincronizacao") @db.Timestamptz(6)
-  usuarioId           String             @map("usuario_id") @db.Uuid
-  criadoEm            DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm        DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  usuario             Usuario            @relation(fields: [usuarioId], references: [id], onUpdate: NoAction, map: "fk_calendario_externo_usuario_id")
-  eventoCalendario    EventoCalendario[]
-
-  @@map("calendario_externo")
-}
-
 model CategoriaDespesa {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nome         String    @unique @db.VarChar(255)
@@ -748,24 +732,21 @@ model Especie {
 }
 
 model EventoCalendario {
-  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  titulo              String             @db.VarChar(255)
-  descricao           String?
-  tipo                TipoEvento
-  dataHoraInicio      DateTime           @map("data_hora_inicio") @db.Timestamptz(6)
-  dataHoraFim         DateTime?          @map("data_hora_fim") @db.Timestamptz(6)
-  local               String?            @db.VarChar(255)
-  origem              OrigemEvento
-  idExterno           String?            @map("id_externo") @db.VarChar(255)
-  petId               String             @map("pet_id") @db.Uuid
-  criadoPorId         String             @map("criado_por_id") @db.Uuid
-  calendarioExternoId String?            @map("calendario_externo_id") @db.Uuid
-  criadoEm            DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm        DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  agendamento         Agendamento[]
-  calendarioExterno   CalendarioExterno? @relation(fields: [calendarioExternoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_evento_calendario_calendario_externo_id")
-  criadoPor           Usuario            @relation(fields: [criadoPorId], references: [id], onUpdate: NoAction, map: "fk_evento_calendario_criado_por_id")
-  pet                 Pet                @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evento_calendario_pet_id")
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titulo         String        @db.VarChar(255)
+  descricao      String?
+  tipo           TipoEvento
+  dataHoraInicio DateTime      @map("data_hora_inicio") @db.Timestamptz(6)
+  dataHoraFim    DateTime?     @map("data_hora_fim") @db.Timestamptz(6)
+  local          String?       @db.VarChar(255)
+  origem         OrigemEvento
+  petId          String        @map("pet_id") @db.Uuid
+  criadoPorId    String        @map("criado_por_id") @db.Uuid
+  criadoEm       DateTime      @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm   DateTime      @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  agendamento    Agendamento[]
+  criadoPor      Usuario       @relation(fields: [criadoPorId], references: [id], onUpdate: NoAction, map: "fk_evento_calendario_criado_por_id")
+  pet            Pet           @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evento_calendario_pet_id")
 
   @@index([petId, dataHoraInicio], map: "ix_evento_pet_inicio")
   @@map("evento_calendario")
@@ -1588,7 +1569,6 @@ model Usuario {
   atualizadoEm            DateTime                  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   administrador           Administrador?
   atendimento             Atendimento[]
-  calendarioExterno       CalendarioExterno[]
   chamadoSuporte          ChamadoSuporte[]
   configuracaoNotificacao ConfiguracaoNotificacao[]
   dispositivoPush         DispositivoPush[]
@@ -1768,17 +1748,8 @@ enum NivelLog {
 enum OrigemEvento {
   MANUAL
   AGENDAMENTO
-  CALENDARIO_EXTERNO
 
   @@map("origem_evento")
-}
-
-enum ProvedorCalendario {
-  GOOGLE
-  OUTLOOK
-  APPLE
-
-  @@map("provedor_calendario")
 }
 
 enum ProvedorIdentidade {
