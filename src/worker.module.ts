@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ArquivosModule } from './compartilhado/arquivos/armazenamento';
 import { validarAmbiente } from './compartilhado/config/ambiente';
 import { AuditoriaModule } from './compartilhado/auditoria/auditoria.module';
+import { BackupModule } from './compartilhado/backup/backup.module';
 import { FilasModule } from './compartilhado/filas/filas.module';
 import { PrismaModule } from './compartilhado/prisma/prisma.module';
 import { EntregaWebhookProcessor } from './compartilhado/webhooks/entrega-webhook.processor';
@@ -20,6 +21,7 @@ import { PrivacidadeWorkerModule } from './modulos/privacidade/privacidade-worke
     PrismaModule,
     ArquivosModule,
     AuditoriaModule,
+    BackupModule,
     WebhooksModule,
     NotificacaoWorkerModule,
     AtendimentoWorkerModule,

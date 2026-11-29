@@ -11,6 +11,8 @@ RUN npm run build && npm prune --omit=dev
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# pg_dump, pg_restore e psql do Postgres 16 (o do servidor) para o backup diário do worker.
+RUN apk add --no-cache postgresql16-client
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
