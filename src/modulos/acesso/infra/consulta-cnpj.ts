@@ -30,6 +30,12 @@ interface RespostaBrasilApi {
   uf?: string;
 }
 
+/**
+ * Identificação nas consultas: a BrasilAPI recusa (403) o identificador padrão do Node
+ * ("node"), então todo cadastro caía em "em verificação" sem conferir o CNPJ.
+ */
+export const IDENTIFICACAO = 'Jaguara/1.0 (+https://jaguarapet.com.br)';
+
 /** BrasilAPI (dados abertos da Receita), gratuita e sem chave. */
 export class ConsultaCnpjBrasilApi extends ConsultaCnpj {
   private readonly log = new Logger(ConsultaCnpjBrasilApi.name);
@@ -42,6 +48,7 @@ export class ConsultaCnpjBrasilApi extends ConsultaCnpj {
     let r: Response;
     try {
       r = await this.http(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
+        headers: { 'user-agent': IDENTIFICACAO, accept: 'application/json' },
         signal: AbortSignal.timeout(10_000),
       });
     } catch (erro) {
@@ -49,7 +56,12 @@ export class ConsultaCnpjBrasilApi extends ConsultaCnpj {
       throw new ConsultaCnpjIndisponivel();
     }
     if (r.status === 404 || r.status === 400) return null;
-    if (!r.ok) throw new ConsultaCnpjIndisponivel();
+    if (!r.ok) {
+      this.log.warn(
+        `Consulta de CNPJ recusada pela BrasilAPI: HTTP ${r.status}`,
+      );
+      throw new ConsultaCnpjIndisponivel();
+    }
     const d = (await r.json()) as RespostaBrasilApi;
     const tipo = d.descricao_tipo_de_logradouro?.trim();
     const logradouro = d.logradouro?.trim() ?? '';
