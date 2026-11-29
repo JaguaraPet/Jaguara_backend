@@ -327,7 +327,7 @@ export class PagamentosService {
   ) {
     await this.assinaturas.pendenteDoTutor(usuario.sub, assinaturaId);
     return {
-      valor: this.assinaturas.precoMensal,
+      valor: await this.assinaturas.precoMensal(),
       descricao: 'Assinatura PANTERA - 1 mês',
       recebedorId: null as string | null,
     };

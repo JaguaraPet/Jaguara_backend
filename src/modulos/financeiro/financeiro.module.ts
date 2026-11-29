@@ -24,6 +24,8 @@ import { RelatoriosController } from './http/relatorios.controller';
 import { provedorGateway } from './infra/gateway.provider';
 import { provedorGatewayAssinaturas } from './infra/gateway-assinaturas';
 import { PlanosEmpresaService } from './aplicacao/planos-empresa.service';
+import { PrecosPlataformaService } from './aplicacao/precos-plataforma.service';
+import { PrecosPlataformaController } from './http/precos-plataforma.controller';
 import { PlanosEmpresaController } from './http/planos-empresa.controller';
 import { RecebimentosService } from './aplicacao/recebimentos.service';
 import { RecebimentosController } from './http/recebimentos.controller';
@@ -31,6 +33,7 @@ import { RecebimentosController } from './http/recebimentos.controller';
 @Module({
   imports: [PetModule, NotificacaoModule, ComunicacaoModule],
   controllers: [
+    PrecosPlataformaController,
     PagamentosController,
     DespesasController,
     AssinaturasController,
@@ -44,6 +47,7 @@ import { RecebimentosController } from './http/recebimentos.controller';
     ContasController,
   ],
   providers: [
+    PrecosPlataformaService,
     ContasService,
     PagamentosService,
     AssinaturasService,

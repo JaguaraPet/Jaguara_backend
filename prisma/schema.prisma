@@ -2249,6 +2249,18 @@ model ConfiguracaoPagamento {
   @@map("configuracao_pagamento")
 }
 
+/// Preços mensais das assinaturas do próprio Jaguara (PANTERA e os planos do Enterprise), mudados
+/// pela administração. Sem linha, vale o preço padrão do código.
+model PrecoPlataforma {
+  /// PANTERA, ESSENCIAL, EQUIPE ou CLINICA.
+  chave           String   @id @db.VarChar(20)
+  valorMensal     Decimal  @map("valor_mensal") @db.Decimal(10, 2)
+  atualizadoPorId String?  @map("atualizado_por_id") @db.Uuid
+  atualizadoEm    DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@map("preco_plataforma")
+}
+
 /// Pets de cada turma da creche (recurso TURMA): a diária usa o horário e a vaga da turma do pet.
 model PetTurma {
   recursoId String   @map("recurso_id") @db.Uuid

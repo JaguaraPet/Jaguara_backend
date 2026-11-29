@@ -5260,6 +5260,56 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FinanceiroPlataforma' }
         '403': { $ref: '#/components/responses/SemPermissao' }
+  /precos-plataforma:
+    get:
+      tags: [Financeiro]
+      summary: Preços atuais das assinaturas do Jaguara (PANTERA e planos do Enterprise)
+      description: Público. O site mostra os planos do Enterprise e o app o PANTERA sempre no preço atual.
+      security: []
+      responses:
+        '200':
+          description: Preços mensais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+  /admin/precos-plataforma:
+    get:
+      tags: [Administração]
+      summary: Preços das assinaturas do Jaguara (administração)
+      responses:
+        '200':
+          description: Preços mensais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+    put:
+      tags: [Administração]
+      summary: Mudar os preços das assinaturas do Jaguara
+      description: >-
+        Exige o código da verificação em duas etapas na hora. Vale para as próximas cobranças e
+        assinaturas; a renovação automática já autorizada segue no valor dela.
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pantera: { type: number, minimum: 1, maximum: 10000 }
+                essencial: { type: number, minimum: 1, maximum: 10000 }
+                equipe: { type: number, minimum: 1, maximum: 10000 }
+                clinica: { type: number, minimum: 1, maximum: 10000 }
+      responses:
+        '200':
+          description: Preços salvos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '422': { $ref: '#/components/responses/Validacao' }
   /admin/pagamentos/configuracao:
     get:
       tags: [Administração]
@@ -6369,6 +6419,23 @@ components:
               precoMensal: { type: number }
               usuarios: { type: integer }
               descricao: { type: string }
+    PrecosPlataforma:
+      type: object
+      required: [pantera, planos]
+      properties:
+        pantera: { type: number, description: Preço mensal do PANTERA. }
+        planos:
+          type: array
+          items:
+            type: object
+            required: [plano, nome, precoMensal, usuarios, descricao]
+            properties:
+              plano: { $ref: '#/components/schemas/PlanoEmpresa' }
+              nome: { type: string }
+              precoMensal: { type: number }
+              usuarios: { type: integer }
+              descricao: { type: string }
+        atualizadoEm: { type: string, format: date-time }
     CodigoDoisFatores:
       type: object
       required: [codigo]

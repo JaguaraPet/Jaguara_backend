@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Ambiente } from '../../../compartilhado/config/ambiente';
 import { Erros } from '../../../compartilhado/erros/erro-negocio';
@@ -6,6 +6,7 @@ import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { assinaturaVigente } from '../../comunicacao/dominio/conversa';
 import { PLANOS } from '../dominio/plano-empresa';
 import { CredenciaisPagamentoService } from './credenciais-pagamento.service';
+import { PrecosPlataformaService } from './precos-plataforma.service';
 
 export interface AssinaturaPlataforma {
   tipo: 'PANTERA' | 'ENTERPRISE';
@@ -61,6 +62,7 @@ export class FinanceiroAdminService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Ambiente, true>,
     private readonly credenciais: CredenciaisPagamentoService,
+    @Optional() private readonly precos?: PrecosPlataformaService,
   ) {}
 
   async resumo(mes?: string): Promise<FinanceiroPlataforma> {
@@ -72,9 +74,10 @@ export class FinanceiroAdminService {
     const [ano, m] = referencia.split('-').map(Number);
     const inicio = new Date(Date.UTC(ano, m - 1, 1, 3));
     const fim = new Date(Date.UTC(ano, m, 1, 3));
-    const precoPantera = this.config.get('PANTERA_PRECO_MENSAL', {
-      infer: true,
-    });
+    const precoPantera: number = this.precos
+      ? await this.precos.pantera()
+      : this.config.get('PANTERA_PRECO_MENSAL', { infer: true });
+    const planosAtuais = (await this.precos?.planos()) ?? PLANOS;
     const credenciais = await this.credenciais.atual();
     const taxa = credenciais.taxaPlataforma;
 
@@ -122,8 +125,8 @@ export class FinanceiroAdminService {
       ]);
 
     const vigentes = pantera.filter((a) => assinaturaVigente(a, agora));
-    const nomeDoPlano = (p: string) => PLANOS.find((x) => x.plano === p);
-    const planos = PLANOS.map((d) => {
+    const nomeDoPlano = (p: string) => planosAtuais.find((x) => x.plano === p);
+    const planos = planosAtuais.map((d) => {
       const doPlano = enterprise.filter((e) => e.plano === d.plano);
       return {
         plano: d.plano,
