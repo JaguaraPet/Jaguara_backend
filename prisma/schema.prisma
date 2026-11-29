@@ -133,22 +133,6 @@ model Atendimento {
   @@map("atendimento")
 }
 
-model CalendarioExterno {
-  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  provedor            ProvedorCalendario
-  contaExterna        String             @map("conta_externa") @db.VarChar(255)
-  tokenAutorizacao    String             @map("token_autorizacao") @db.VarChar(255)
-  autorizado          Boolean
-  ultimaSincronizacao DateTime?          @map("ultima_sincronizacao") @db.Timestamptz(6)
-  usuarioId           String             @map("usuario_id") @db.Uuid
-  criadoEm            DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm        DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  usuario             Usuario            @relation(fields: [usuarioId], references: [id], onUpdate: NoAction, map: "fk_calendario_externo_usuario_id")
-  eventoCalendario    EventoCalendario[]
-
-  @@map("calendario_externo")
-}
-
 model CategoriaDespesa {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nome         String    @unique @db.VarChar(255)
@@ -748,24 +732,21 @@ model Especie {
 }
 
 model EventoCalendario {
-  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  titulo              String             @db.VarChar(255)
-  descricao           String?
-  tipo                TipoEvento
-  dataHoraInicio      DateTime           @map("data_hora_inicio") @db.Timestamptz(6)
-  dataHoraFim         DateTime?          @map("data_hora_fim") @db.Timestamptz(6)
-  local               String?            @db.VarChar(255)
-  origem              OrigemEvento
-  idExterno           String?            @map("id_externo") @db.VarChar(255)
-  petId               String             @map("pet_id") @db.Uuid
-  criadoPorId         String             @map("criado_por_id") @db.Uuid
-  calendarioExternoId String?            @map("calendario_externo_id") @db.Uuid
-  criadoEm            DateTime           @default(now()) @map("criado_em") @db.Timestamptz(6)
-  atualizadoEm        DateTime           @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
-  agendamento         Agendamento[]
-  calendarioExterno   CalendarioExterno? @relation(fields: [calendarioExternoId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_evento_calendario_calendario_externo_id")
-  criadoPor           Usuario            @relation(fields: [criadoPorId], references: [id], onUpdate: NoAction, map: "fk_evento_calendario_criado_por_id")
-  pet                 Pet                @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evento_calendario_pet_id")
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titulo         String        @db.VarChar(255)
+  descricao      String?
+  tipo           TipoEvento
+  dataHoraInicio DateTime      @map("data_hora_inicio") @db.Timestamptz(6)
+  dataHoraFim    DateTime?     @map("data_hora_fim") @db.Timestamptz(6)
+  local          String?       @db.VarChar(255)
+  origem         OrigemEvento
+  petId          String        @map("pet_id") @db.Uuid
+  criadoPorId    String        @map("criado_por_id") @db.Uuid
+  criadoEm       DateTime      @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm   DateTime      @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  agendamento    Agendamento[]
+  criadoPor      Usuario       @relation(fields: [criadoPorId], references: [id], onUpdate: NoAction, map: "fk_evento_calendario_criado_por_id")
+  pet            Pet           @relation(fields: [petId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evento_calendario_pet_id")
 
   @@index([petId, dataHoraInicio], map: "ix_evento_pet_inicio")
   @@map("evento_calendario")
@@ -962,6 +943,8 @@ model Notificacao {
   canal          CanalNotificacao
   dataProgramada DateTime          @map("data_programada") @db.Timestamptz(6)
   dataEnvio      DateTime?         @map("data_envio") @db.Timestamptz(6)
+  /// Quando o destinatário abriu o aviso no sino do app; vazio = não lido.
+  lidaEm         DateTime?         @map("lida_em") @db.Timestamptz(6)
   status         StatusNotificacao
   tentativas     Int
   destinatarioId String            @map("destinatario_id") @db.Uuid
@@ -1398,6 +1381,21 @@ model Sessao {
   @@map("sessao")
 }
 
+/// Aparelho em que a pessoa marcou "lembrar deste dispositivo" na verificação em duas etapas:
+/// por 30 dias, a senha nele basta. Só o hash do token fica no banco.
+model DispositivoConfiavel {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token       String   @unique @db.VarChar(255)
+  usuarioId   String   @map("usuario_id") @db.Uuid
+  dispositivo String?  @db.VarChar(255)
+  expiraEm    DateTime @map("expira_em") @db.Timestamptz(6)
+  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_dispositivo_confiavel_usuario_id")
+
+  @@index([usuarioId], map: "ix_dispositivo_confiavel_usuario")
+  @@map("dispositivo_confiavel")
+}
+
 model SolicitacaoPrivacidade {
   id              String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tipo            TipoSolicitacaoPrivacidade
@@ -1571,7 +1569,6 @@ model Usuario {
   atualizadoEm            DateTime                  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
   administrador           Administrador?
   atendimento             Atendimento[]
-  calendarioExterno       CalendarioExterno[]
   chamadoSuporte          ChamadoSuporte[]
   configuracaoNotificacao ConfiguracaoNotificacao[]
   dispositivoPush         DispositivoPush[]
@@ -1588,6 +1585,7 @@ model Usuario {
   registroClinico         RegistroClinico[]
   relatorio               Relatorio[]
   sessao                  Sessao[]
+  dispositivosConfiaveis  DispositivoConfiavel[]
   solicitacaoPrivacidade  SolicitacaoPrivacidade[]
   tokenAcesso             TokenAcesso[]
   tutor                   Tutor?
@@ -1750,17 +1748,8 @@ enum NivelLog {
 enum OrigemEvento {
   MANUAL
   AGENDAMENTO
-  CALENDARIO_EXTERNO
 
   @@map("origem_evento")
-}
-
-enum ProvedorCalendario {
-  GOOGLE
-  OUTLOOK
-  APPLE
-
-  @@map("provedor_calendario")
 }
 
 enum ProvedorIdentidade {
@@ -2229,6 +2218,18 @@ model ConfiguracaoPagamento {
   configuradaPor        Usuario? @relation("ConfiguracaoPagamentoPor", fields: [configuradaPorId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_configuracao_pagamento_configurada_por_id")
 
   @@map("configuracao_pagamento")
+}
+
+/// Preços mensais das assinaturas do próprio Jaguara (PANTERA e os planos do Enterprise), mudados
+/// pela administração. Sem linha, vale o preço padrão do código.
+model PrecoPlataforma {
+  /// PANTERA, ESSENCIAL, EQUIPE ou CLINICA.
+  chave           String   @id @db.VarChar(20)
+  valorMensal     Decimal  @map("valor_mensal") @db.Decimal(10, 2)
+  atualizadoPorId String?  @map("atualizado_por_id") @db.Uuid
+  atualizadoEm    DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@map("preco_plataforma")
 }
 
 /// Pets de cada turma da creche (recurso TURMA): a diária usa o horário e a vaga da turma do pet.

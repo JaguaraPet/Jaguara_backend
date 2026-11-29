@@ -10,6 +10,7 @@ import { fimDoPeriodo, inicioDoNovoPeriodo } from '../dominio/assinatura';
 import { emailDoPagador } from '../dominio/pagador';
 import { GatewayAssinaturas } from '../infra/gateway-assinaturas';
 import { GatewayIndisponivel } from '../infra/gateway-mercado-pago';
+import { PrecosPlataformaService } from './precos-plataforma.service';
 
 export type StatusAssinatura = 'PENDENTE' | 'ATIVA' | 'CANCELADA' | 'EXPIRADA';
 
@@ -43,6 +44,7 @@ export class AssinaturasService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Ambiente, true>,
     @Optional() private readonly gateway?: GatewayAssinaturas,
+    @Optional() private readonly precos?: PrecosPlataformaService,
   ) {}
 
   /**
@@ -80,7 +82,7 @@ export class AssinaturasService {
       .criar({
         referencia: `pantera:${pendente.id}`,
         descricao: 'Jaguara · plano PANTERA',
-        valorMensal: this.precoMensal,
+        valorMensal: await this.precoMensal(),
         emailPagador: emailDoPagador(
           conta.email,
           this.config.get('MP_PAGADOR_TESTE', { infer: true }),
@@ -157,8 +159,11 @@ export class AssinaturasService {
     return lista.length;
   }
 
-  get precoMensal(): number {
-    return this.config.get('PANTERA_PRECO_MENSAL', { infer: true });
+  /** Preço mensal do PANTERA: o da administração ou, sem ele, o padrão do servidor. */
+  async precoMensal(): Promise<number> {
+    return this.precos
+      ? this.precos.pantera()
+      : this.config.get('PANTERA_PRECO_MENSAL', { infer: true });
   }
 
   /** Plano atual do tutor: PANTERA vigente ou gratuito. */
@@ -174,8 +179,8 @@ export class AssinaturasService {
     return {
       plano: vigente ? 'PANTERA' : 'GRATUITO',
       vigente: !!vigente,
-      assinatura: mostrar ? this.resposta(mostrar) : undefined,
-      precoMensal: this.precoMensal,
+      assinatura: mostrar ? await this.resposta(mostrar) : undefined,
+      precoMensal: await this.precoMensal(),
     };
   }
 
@@ -187,7 +192,7 @@ export class AssinaturasService {
     const pendente = await this.prisma.assinatura.findFirst({
       where: { tutorId: usuario.sub, plano: 'PANTERA', status: 'PENDENTE' },
     });
-    if (pendente) return this.resposta(pendente);
+    if (pendente) return await this.resposta(pendente);
     const hoje = hojeBrasilia();
     const criada = await this.prisma.assinatura.create({
       data: {
@@ -197,7 +202,7 @@ export class AssinaturasService {
         dataInicio: new Date(hoje),
       },
     });
-    return this.resposta(criada);
+    return await this.resposta(criada);
   }
 
   /** O cancelamento mantém o acesso até o fim do período já pago. */
@@ -223,7 +228,7 @@ export class AssinaturasService {
       where: { id: ativa.id },
       data: { status: 'CANCELADA' },
     });
-    return this.resposta(cancelada);
+    return await this.resposta(cancelada);
   }
 
   /** Assinatura pendente do tutor, que o pagamento vai ativar (UC-44). */
@@ -274,21 +279,21 @@ export class AssinaturasService {
     });
   }
 
-  private resposta(a: {
+  private async resposta(a: {
     id: string;
     plano: 'GRATUITO' | 'PANTERA';
     status: StatusAssinatura;
     dataInicio: Date;
     dataFim: Date | null;
     gatewayId?: string | null;
-  }): Assinatura {
+  }): Promise<Assinatura> {
     return {
       id: a.id,
       plano: a.plano,
       status: a.status,
       dataInicio: dia(a.dataInicio),
       dataFim: a.dataFim ? dia(a.dataFim) : undefined,
-      precoMensal: this.precoMensal,
+      precoMensal: await this.precoMensal(),
       renovacaoAutomatica: !!a.gatewayId && a.status === 'ATIVA',
     };
   }

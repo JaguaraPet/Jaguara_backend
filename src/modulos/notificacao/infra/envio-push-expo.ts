@@ -47,6 +47,10 @@ export class EnvioPushExpo implements EnvioPush {
       this.log.log(`Sem aparelho para push de ${destinatarioId}`);
       return;
     }
+    // Número no ícone do app: os avisos ainda não abertos (este já conta, porque sai como enviado).
+    const naoLidas = await this.prisma.notificacao.count({
+      where: { destinatarioId, status: 'ENVIADA', lidaEm: null },
+    });
     const resposta = await this.http(URL_EXPO_PUSH, {
       method: 'POST',
       headers: {
@@ -63,6 +67,7 @@ export class EnvioPushExpo implements EnvioPush {
           body: mensagem,
           sound: 'default',
           channelId: 'lembretes',
+          badge: naoLidas + 1,
           // Lembrete: o app mostra o botão "Lembrar em 15 min" (categoria registrada no app).
           ...(extra?.notificacaoId
             ? {

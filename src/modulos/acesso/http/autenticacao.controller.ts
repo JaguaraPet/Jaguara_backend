@@ -45,12 +45,11 @@ export class AutenticacaoController {
     @Body() dto: LoginDto,
     @Headers('user-agent') dispositivo?: string,
   ): Promise<Tokens> {
-    return this.autenticacao.login(
-      dto.email,
-      dto.senha,
-      dispositivo,
-      dto.codigo,
-    );
+    return this.autenticacao.login(dto.email, dto.senha, dispositivo, {
+      codigo: dto.codigo,
+      lembrarDispositivo: dto.lembrarDispositivo,
+      dispositivoConfiavel: dto.dispositivoConfiavel,
+    });
   }
 
   /** Renova o access token e troca o refresh token (ADR-012). */

@@ -23,6 +23,21 @@ export interface Tokens {
   accessToken: string;
   refreshToken: string;
   expiraEm: string;
+  /** Só no login com "lembrar deste dispositivo": o aparelho guarda e manda nos próximos logins. */
+  dispositivoConfiavel?: string;
+}
+
+/** Por quanto tempo o aparelho lembrado dispensa o código da verificação em duas etapas. */
+export const DIAS_DISPOSITIVO_CONFIAVEL = 30;
+
+/** Opções do login com a segunda etapa. */
+export interface OpcoesLogin {
+  /** Código do aplicativo autenticador ou de recuperação. */
+  codigo?: string;
+  /** Lembrar este aparelho por 30 dias depois de acertar o código. */
+  lembrarDispositivo?: boolean;
+  /** Token que o aparelho recebeu ao ser lembrado. */
+  dispositivoConfiavel?: string;
 }
 
 /** Hash usado quando o e-mail não existe, para o tempo de resposta não revelar contas. */
@@ -54,8 +69,9 @@ export class AutenticacaoService {
     email: string,
     senha: string,
     dispositivo?: string,
-    codigo?: string,
+    opcoes: OpcoesLogin = {},
   ): Promise<Tokens> {
+    const { codigo, lembrarDispositivo, dispositivoConfiavel } = opcoes;
     const agora = new Date();
     const usuario = await this.prisma.usuario.findUnique({
       where: { email: email.trim().toLowerCase() },
@@ -95,8 +111,14 @@ export class AutenticacaoService {
     if (impedimento?.motivo === 'CONTA_INDISPONIVEL')
       throw Erros.contaInativa();
 
-    // Segunda etapa: com o aplicativo autenticador ligado, a senha sozinha não entra.
-    if (usuario.totpAtivadoEm && this.doisFatores) {
+    // Segunda etapa: com o aplicativo autenticador ligado, a senha sozinha não entra, a não ser
+    // num aparelho lembrado há menos de 30 dias.
+    let lembrarAgora = false;
+    const lembrado =
+      !!usuario.totpAtivadoEm &&
+      !!dispositivoConfiavel &&
+      (await this.dispositivoLembrado(usuario.id, dispositivoConfiavel, agora));
+    if (usuario.totpAtivadoEm && this.doisFatores && !lembrado) {
       if (!codigo?.trim()) throw ErrosDoisFatores.necessario();
       if (!(await this.doisFatores.conferir(usuario.id, codigo))) {
         const falha = registrarFalhaLogin(usuario, agora);
@@ -107,6 +129,7 @@ export class AutenticacaoService {
         if (falha.bloqueadoAte) throw Erros.contaBloqueada(falha.bloqueadoAte);
         throw ErrosDoisFatores.invalido();
       }
+      lembrarAgora = !!lembrarDispositivo;
     }
 
     const refreshToken = this.novoRefreshToken();
@@ -125,7 +148,67 @@ export class AutenticacaoService {
         data: { tentativasLoginFalhas: 0, bloqueadoAte: null },
       }),
     ]);
-    return this.emitir(usuario.id, sessao.id, refreshToken);
+    const tokens = await this.emitir(usuario.id, sessao.id, refreshToken);
+    if (!lembrarAgora) return tokens;
+    return {
+      ...tokens,
+      dispositivoConfiavel: await this.lembrarDispositivo(
+        usuario.id,
+        dispositivo,
+        agora,
+      ),
+    };
+  }
+
+  /** O token do aparelho é deste usuário e ainda vale. */
+  private async dispositivoLembrado(
+    usuarioId: string,
+    token: string,
+    agora: Date,
+  ): Promise<boolean> {
+    const registro = await this.prisma.dispositivoConfiavel.findUnique({
+      where: { token: this.hashToken(token) },
+      select: { usuarioId: true, expiraEm: true },
+    });
+    return (
+      !!registro &&
+      registro.usuarioId === usuarioId &&
+      registro.expiraEm > agora
+    );
+  }
+
+  /** Guarda o aparelho por 30 dias (só o hash) e devolve o token para ele. */
+  private async lembrarDispositivo(
+    usuarioId: string,
+    dispositivo: string | undefined,
+    agora: Date,
+  ): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    const expiraEm = new Date(
+      agora.getTime() + DIAS_DISPOSITIVO_CONFIAVEL * 24 * 60 * 60 * 1000,
+    );
+    await this.prisma.$transaction([
+      // Aproveita para tirar os vencidos desta pessoa.
+      this.prisma.dispositivoConfiavel.deleteMany({
+        where: { usuarioId, expiraEm: { lte: agora } },
+      }),
+      this.prisma.dispositivoConfiavel.create({
+        data: {
+          token: this.hashToken(token),
+          usuarioId,
+          dispositivo: dispositivo?.slice(0, 255),
+          expiraEm,
+        },
+      }),
+    ]);
+    await this.auditoria.registrar({
+      acao: 'DISPOSITIVO_LEMBRADO',
+      entidade: 'Usuario',
+      entidadeId: usuarioId,
+      nivel: 'INFO',
+      autorId: usuarioId,
+    });
+    return token;
   }
 
   /**

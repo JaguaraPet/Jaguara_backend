@@ -19,6 +19,8 @@ describe('Push pelo Expo (UC-31)', () => {
       deleteMany: jest.fn(),
       findMany: jest.fn().mockResolvedValue(tokens.map((token) => ({ token }))),
     },
+    // Dois avisos ainda não abertos: o push chega com 3 no ícone do app.
+    notificacao: { count: jest.fn().mockResolvedValue(2) },
   });
   const json = (corpo: unknown, status = 200) =>
     Promise.resolve(new Response(JSON.stringify(corpo), { status }));
@@ -75,6 +77,7 @@ describe('Push pelo Expo (UC-31)', () => {
         body: 'V10 do Thor',
         sound: 'default',
         channelId: 'lembretes',
+        badge: 3,
         data: { notificacaoId: 'n1' },
         categoryId: 'lembrete',
       },
@@ -84,6 +87,7 @@ describe('Push pelo Expo (UC-31)', () => {
         body: 'V10 do Thor',
         sound: 'default',
         channelId: 'lembretes',
+        badge: 3,
         data: { notificacaoId: 'n1' },
         categoryId: 'lembrete',
       },

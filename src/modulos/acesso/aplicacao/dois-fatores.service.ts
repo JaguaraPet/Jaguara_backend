@@ -140,15 +140,21 @@ export class DoisFatoresService {
     }
     if (!(await this.conferir(usuario.sub, codigo)))
       throw ErrosDoisFatores.invalido();
-    await this.prisma.usuario.update({
-      where: { id: usuario.sub },
-      data: {
-        totpSegredoCifrado: null,
-        totpPendenteCifrado: null,
-        totpAtivadoEm: null,
-        codigosRecuperacao: [],
-      },
-    });
+    await this.prisma.$transaction([
+      this.prisma.usuario.update({
+        where: { id: usuario.sub },
+        data: {
+          totpSegredoCifrado: null,
+          totpPendenteCifrado: null,
+          totpAtivadoEm: null,
+          codigosRecuperacao: [],
+        },
+      }),
+      // Os aparelhos lembrados deixam de valer junto.
+      this.prisma.dispositivoConfiavel.deleteMany({
+        where: { usuarioId: usuario.sub },
+      }),
+    ]);
     await this.auditoria.registrar({
       acao: 'DOIS_FATORES_DESATIVADO',
       entidade: 'Usuario',

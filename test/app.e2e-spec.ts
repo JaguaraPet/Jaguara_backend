@@ -28,4 +28,22 @@ describe('API (e2e)', () => {
       'application/problem+json',
     );
   });
+
+  it('deve mostrar a qualquer um os preços atuais das assinaturas do Jaguara, e só a administração muda', async () => {
+    const resposta = await request(app.getHttpServer())
+      .get('/v1/precos-plataforma')
+      .expect(200);
+    expect(resposta.body).toMatchObject({
+      pantera: expect.any(Number) as number,
+      planos: [
+        expect.objectContaining({ plano: 'ESSENCIAL' }),
+        expect.objectContaining({ plano: 'EQUIPE' }),
+        expect.objectContaining({ plano: 'CLINICA' }),
+      ],
+    });
+    await request(app.getHttpServer())
+      .put('/v1/admin/precos-plataforma')
+      .send({ pantera: 1 })
+      .expect(401);
+  });
 });

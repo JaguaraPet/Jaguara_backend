@@ -6,7 +6,9 @@ import { AuditoriaService } from '../../../compartilhado/auditoria/auditoria.ser
 import { Ambiente } from '../../../compartilhado/config/ambiente';
 import { ErroNegocio } from '../../../compartilhado/erros/erro-negocio';
 import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
+import { createHash } from 'node:crypto';
 import { AutenticacaoService } from './autenticacao.service';
+import { DoisFatoresService } from './dois-fatores.service';
 
 const SENHA = 'Senha@Forte123';
 
@@ -39,6 +41,7 @@ describe('AutenticacaoService', () => {
   let prisma: {
     usuario: Record<string, jest.Mock>;
     sessao: Record<string, jest.Mock>;
+    dispositivoConfiavel: Record<string, jest.Mock>;
     $transaction: jest.Mock;
   };
   let jwt: { signAsync: jest.Mock };
@@ -63,6 +66,11 @@ describe('AutenticacaoService', () => {
         update: jest.fn().mockResolvedValue({}),
         delete: jest.fn().mockResolvedValue({}),
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      dispositivoConfiavel: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $transaction: jest.fn((operacoes: Promise<unknown>[]) =>
         Promise.all(operacoes),
@@ -188,6 +196,94 @@ describe('AutenticacaoService', () => {
       expect(await codigoDoErro(servico.login('ana@exemplo.com', SENHA))).toBe(
         'CONTA_INDISPONIVEL',
       );
+    });
+  });
+
+  describe('lembrar deste dispositivo (segunda etapa)', () => {
+    let conferir: jest.Mock;
+    let comDoisFatores: AutenticacaoService;
+    const hashDe = (t: string) => createHash('sha256').update(t).digest('hex');
+
+    beforeEach(() => {
+      conferir = jest.fn().mockResolvedValue(true);
+      comDoisFatores = new AutenticacaoService(
+        prisma as unknown as PrismaService,
+        jwt as unknown as JwtService,
+        revogadas as unknown as SessoesRevogadas,
+        { get: jest.fn(() => 15) } as unknown as ConfigService<Ambiente, true>,
+        {
+          registrar: jest.fn().mockResolvedValue(undefined),
+        } as unknown as AuditoriaService,
+        { conferir } as unknown as DoisFatoresService,
+      );
+      prisma.usuario.findUnique.mockResolvedValue(
+        criarUsuario({ senhaHash, totpAtivadoEm: new Date() }),
+      );
+    });
+
+    it('com o código certo e o pedido de lembrar, devolve o token do aparelho e guarda só o hash', async () => {
+      const tokens = await comDoisFatores.login(
+        'ana@exemplo.com',
+        SENHA,
+        'Chrome',
+        {
+          codigo: '123456',
+          lembrarDispositivo: true,
+        },
+      );
+      expect(tokens.dispositivoConfiavel).toEqual(expect.any(String));
+      const [[{ data: criado }]] = prisma.dispositivoConfiavel.create.mock
+        .calls as [
+        [{ data: { token: string; usuarioId: string; expiraEm: Date } }],
+      ];
+      expect(criado.token).toBe(hashDe(tokens.dispositivoConfiavel!));
+      expect(criado.usuarioId).toBe('u1');
+      const dias = (criado.expiraEm.getTime() - Date.now()) / 86_400_000;
+      expect(dias).toBeGreaterThan(29.9);
+      expect(dias).toBeLessThanOrEqual(30);
+    });
+
+    it('no aparelho lembrado e dentro do prazo, entra sem o código', async () => {
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValue({
+        usuarioId: 'u1',
+        expiraEm: new Date(Date.now() + 86_400_000),
+      });
+      const tokens = await comDoisFatores.login(
+        'ana@exemplo.com',
+        SENHA,
+        'Chrome',
+        { dispositivoConfiavel: 'tok' },
+      );
+      expect(tokens.accessToken).toBe('access-token');
+      expect(conferir).not.toHaveBeenCalled();
+      expect(prisma.dispositivoConfiavel.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { token: hashDe('tok') } }),
+      );
+    });
+
+    it('aparelho vencido ou de outra pessoa continua pedindo o código', async () => {
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({
+        usuarioId: 'u1',
+        expiraEm: new Date(Date.now() - 1000),
+      });
+      expect(
+        await codigoDoErro(
+          comDoisFatores.login('ana@exemplo.com', SENHA, 'x', {
+            dispositivoConfiavel: 'tok',
+          }),
+        ),
+      ).toBe('DOIS_FATORES_NECESSARIO');
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({
+        usuarioId: 'outra',
+        expiraEm: new Date(Date.now() + 86_400_000),
+      });
+      expect(
+        await codigoDoErro(
+          comDoisFatores.login('ana@exemplo.com', SENHA, 'x', {
+            dispositivoConfiavel: 'tok',
+          }),
+        ),
+      ).toBe('DOIS_FATORES_NECESSARIO');
     });
   });
 

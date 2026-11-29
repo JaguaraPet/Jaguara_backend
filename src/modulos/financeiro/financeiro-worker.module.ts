@@ -1,3 +1,4 @@
+import { PrecosPlataformaService } from './aplicacao/precos-plataforma.service';
 import { CredenciaisPagamentoService } from './aplicacao/credenciais-pagamento.service';
 import { ContasService } from './aplicacao/contas.service';
 import { BullModule } from '@nestjs/bullmq';
@@ -33,6 +34,7 @@ import {
     CanalTempoReal,
     PoliticaAcessoPet,
     PagamentosService,
+    PrecosPlataformaService,
     AssinaturasService,
     RecebimentosService,
     PlanosEmpresaService,

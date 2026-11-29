@@ -164,6 +164,10 @@ export class RecuperacaoSenhaService {
       this.prisma.sessao.deleteMany({
         where: { usuarioId: registro.usuarioId },
       }),
+      // Senha nova: nenhum aparelho lembrado continua dispensando o código.
+      this.prisma.dispositivoConfiavel.deleteMany({
+        where: { usuarioId: registro.usuarioId },
+      }),
     ]);
     const segundos =
       this.config.get('JWT_EXPIRACAO_MINUTOS', { infer: true }) * 60;

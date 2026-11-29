@@ -86,7 +86,7 @@ describe('PagamentosService (UC-44, RN39) pelo Checkout do Mercado Pago', () => 
     };
     const fila = { enviar: jest.fn().mockResolvedValue(undefined) };
     const assinaturas = {
-      precoMensal: 14.9,
+      precoMensal: () => Promise.resolve(14.9),
       pendenteDoTutor: jest.fn().mockResolvedValue({ id: 'as1' }),
       ativar: jest.fn().mockResolvedValue(undefined),
     };

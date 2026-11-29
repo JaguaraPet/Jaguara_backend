@@ -74,9 +74,23 @@ export class CredenciaisPagamentoService {
     return valor;
   }
 
-  /** Sem token: pagamentos e assinaturas simulados (aprovados na hora, sem dinheiro real). */
+  /**
+   * Sem token: pagamentos e assinaturas simulados (aprovados na hora, sem dinheiro real). Só fora
+   * da produção ou na demonstração: na produção, sem a conta do Mercado Pago, nada é aprovado.
+   */
   async simulado(): Promise<boolean> {
-    return !(await this.atual()).accessToken;
+    return !(await this.atual()).accessToken && this.podeSimular();
+  }
+
+  /**
+   * Desenvolvimento, testes e a demonstração (prévia) simulam. A produção não: lá, sem a conta
+   * configurada, o pagamento fica indisponível em vez de ser aprovado sem dinheiro de verdade.
+   */
+  podeSimular(): boolean {
+    return (
+      this.config.get('NODE_ENV', { infer: true }) !== 'production' ||
+      !!this.config.get('DEMONSTRACAO_HABILITADA', { infer: true })
+    );
   }
 
   /** A administração salvou ou trocou: a próxima leitura busca de novo. */

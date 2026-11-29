@@ -6,6 +6,7 @@ import {
 import helmet from 'helmet';
 import { ProblemaFilter } from './compartilhado/erros/problema.filter';
 import { publicarSwagger } from './compartilhado/http/swagger';
+import { CABECALHO_CODIGO_2FA } from './compartilhado/auth/dois-fatores.guard';
 
 /**
  * Configuração HTTP comum à API e aos testes: prefixo da versão (OpenAPI: /v1),
@@ -30,7 +31,14 @@ export function configurarApp(app: INestApplication): INestApplication {
   );
   app.enableCors({
     origin: (process.env.URL_WEB ?? '').split(',').filter(Boolean),
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
+    // O código da verificação em duas etapas pedido na hora (conta do Mercado Pago) vai num
+    // cabeçalho próprio: sem ele aqui, o navegador barrava o pedido e a tela ficava carregando.
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'X-Request-Id',
+      CABECALHO_CODIGO_2FA,
+    ],
     exposedHeaders: ['X-Request-Id'],
   });
   app.setGlobalPrefix('v1');

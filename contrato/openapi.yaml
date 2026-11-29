@@ -121,6 +121,16 @@ paths:
                     Código do aplicativo autenticador (6 dígitos) ou de recuperação. Sem ele, quem ligou a
                     verificação em duas etapas recebe 401 com codigo DOIS_FATORES_NECESSARIO e envia de novo
                     com o código; código errado recebe CODIGO_DOIS_FATORES_INVALIDO e conta como tentativa.
+                lembrarDispositivo:
+                  type: boolean
+                  description: >-
+                    Com o código certo, lembra este aparelho por 30 dias: a resposta traz dispositivoConfiavel.
+                dispositivoConfiavel:
+                  type: string
+                  maxLength: 255
+                  description: >-
+                    Token que o aparelho recebeu ao ser lembrado. Enquanto vale (30 dias), dispensa o código da
+                    verificação em duas etapas. Trocar a senha ou desligar a segunda etapa invalida todos.
       responses:
         '200':
           description: Sessão criada.
@@ -1413,90 +1423,6 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
         '422': { $ref: '#/components/responses/Validacao' }
-  /calendario-externo:
-    get:
-      tags: [Rotina]
-      summary: Situação do calendário externo do tutor (UC-09)
-      responses:
-        '200':
-          description: Conta conectada, se autorizada e a última sincronização; vazio quando não há conexão.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  provedor: { type: string, enum: [GOOGLE] }
-                  conta: { type: string }
-                  autorizado: { type: boolean }
-                  ultimaSincronizacao: { type: string, format: date-time }
-    delete:
-      tags: [Rotina]
-      summary: Desconectar o calendário externo (UC-09, RN13)
-      description: Apaga a autorização e os compromissos importados.
-      responses:
-        '204': { description: Calendário desconectado. }
-  /calendario-externo/google/autorizacao:
-    post:
-      tags: [Rotina]
-      summary: Iniciar a autorização do Google Agenda (UC-09)
-      description: |
-        Devolve o endereço de consentimento do Google (só leitura do calendário). O app abre no
-        navegador; o Google volta para a rota de retorno. Sem GOOGLE_CLIENT_ID e
-        GOOGLE_CLIENT_SECRET, o calendário é simulado e o endereço volta direto para a API.
-      responses:
-        '201':
-          description: Endereço de consentimento, válido por 10 minutos.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [url]
-                properties:
-                  url: { type: string, format: uri }
-  /calendario-externo/google/retorno:
-    get:
-      tags: [Rotina]
-      summary: Retorno do consentimento do Google (UC-09)
-      security: []
-      parameters:
-        - { in: query, name: code, schema: { type: string } }
-        - { in: query, name: state, required: true, schema: { type: string } }
-        - { in: query, name: error, schema: { type: string } }
-      responses:
-        '302':
-          description: |
-            Volta para o app em `<URL_APP>/calendario?resultado=conectado|negado|erro`. Acesso
-            negado ou estado inválido não guarda nada (CT-09-02).
-  /pets/{petId}/calendario-externo/sincronizacao:
-    parameters:
-      - $ref: '#/components/parameters/PetId'
-    post:
-      tags: [Rotina]
-      summary: Sincronizar o calendário externo com a agenda do pet (UC-09, CT-09-01)
-      description: Importa os compromissos dos próximos 30 dias como eventos de origem CALENDARIO_EXTERNO; os que saíram do calendário externo são removidos.
-      responses:
-        '201':
-          description: Resumo da sincronização.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [importados, atualizados, removidos]
-                properties:
-                  importados: { type: integer }
-                  atualizados: { type: integer }
-                  removidos: { type: integer }
-        '404': { $ref: '#/components/responses/NaoEncontrado' }
-        '409':
-          description: "Calendário não autorizado ou autorização revogada (RN13_SEM_AUTORIZACAO)."
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problema' }
-        '503':
-          description: "Google Agenda indisponível (CALENDARIO_INDISPONIVEL)."
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problema' }
   /eventos/{eventoId}:
     parameters:
       - in: path
@@ -2037,6 +1963,42 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Notificacao' }
+  /notificacoes/nao-lidas:
+    get:
+      tags: [Rotina]
+      summary: Número do sino e do ícone do app (avisos recebidos e ainda não abertos)
+      responses:
+        '200':
+          description: Total de avisos não lidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+  /notificacoes/leitura:
+    post:
+      tags: [Rotina]
+      summary: Marcar todas como lidas
+      responses:
+        '201':
+          description: O sino fica zerado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+  /notificacoes/{notificacaoId}/leitura:
+    parameters:
+      - in: path
+        name: notificacaoId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Rotina]
+      summary: Marcar um aviso como lido (ao abrir no sino ou tocar no push)
+      responses:
+        '201':
+          description: Quantos avisos continuam não lidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /notificacoes/{notificacaoId}/adiamento:
     parameters:
       - in: path
@@ -5214,6 +5176,56 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FinanceiroPlataforma' }
         '403': { $ref: '#/components/responses/SemPermissao' }
+  /precos-plataforma:
+    get:
+      tags: [Financeiro]
+      summary: Preços atuais das assinaturas do Jaguara (PANTERA e planos do Enterprise)
+      description: Público. O site mostra os planos do Enterprise e o app o PANTERA sempre no preço atual.
+      security: []
+      responses:
+        '200':
+          description: Preços mensais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+  /admin/precos-plataforma:
+    get:
+      tags: [Administração]
+      summary: Preços das assinaturas do Jaguara (administração)
+      responses:
+        '200':
+          description: Preços mensais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+    put:
+      tags: [Administração]
+      summary: Mudar os preços das assinaturas do Jaguara
+      description: >-
+        Exige o código da verificação em duas etapas na hora. Vale para as próximas cobranças e
+        assinaturas; a renovação automática já autorizada segue no valor dela.
+      parameters:
+        - $ref: '#/components/parameters/CodigoDoisFatores'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pantera: { type: number, minimum: 1, maximum: 10000 }
+                essencial: { type: number, minimum: 1, maximum: 10000 }
+                equipe: { type: number, minimum: 1, maximum: 10000 }
+                clinica: { type: number, minimum: 1, maximum: 10000 }
+      responses:
+        '200':
+          description: Preços salvos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrecosPlataforma' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '422': { $ref: '#/components/responses/Validacao' }
   /admin/pagamentos/configuracao:
     get:
       tags: [Administração]
@@ -6323,6 +6335,23 @@ components:
               precoMensal: { type: number }
               usuarios: { type: integer }
               descricao: { type: string }
+    PrecosPlataforma:
+      type: object
+      required: [pantera, planos]
+      properties:
+        pantera: { type: number, description: Preço mensal do PANTERA. }
+        planos:
+          type: array
+          items:
+            type: object
+            required: [plano, nome, precoMensal, usuarios, descricao]
+            properties:
+              plano: { $ref: '#/components/schemas/PlanoEmpresa' }
+              nome: { type: string }
+              precoMensal: { type: number }
+              usuarios: { type: integer }
+              descricao: { type: string }
+        atualizadoEm: { type: string, format: date-time }
     CodigoDoisFatores:
       type: object
       required: [codigo]
@@ -6562,6 +6591,9 @@ components:
         accessToken: { type: string }
         refreshToken: { type: string }
         expiraEm: { type: string, format: date-time }
+        dispositivoConfiavel:
+          type: string
+          description: Só no login com lembrarDispositivo; o aparelho guarda e manda nos próximos logins.
     Endereco:
       type: object
       required: [cep, logradouro, numero, bairro, cidade, uf]
@@ -7342,7 +7374,7 @@ components:
         - type: object
           properties:
             id: { type: string, format: uuid }
-            origem: { type: string, enum: [MANUAL, AGENDAMENTO, CALENDARIO_EXTERNO] }
+            origem: { type: string, enum: [MANUAL, AGENDAMENTO] }
             confirmado:
               type: boolean
               description: Só em agendamentos com empresa; o responsável já confirmou a presença.
@@ -8255,6 +8287,12 @@ components:
         dataProgramada: { type: string, format: date-time }
         dataEnvio: { type: string, format: date-time }
         status: { type: string, enum: [AGENDADA, ENVIADA, FALHOU, CANCELADA] }
+        lida: { type: boolean, description: Aviso recebido que a pessoa já abriu no sino. }
+    TotalNaoLidas:
+      type: object
+      required: [total]
+      properties:
+        total: { type: integer, minimum: 0 }
     ConfiguracaoNotificacao:
       type: object
       properties:

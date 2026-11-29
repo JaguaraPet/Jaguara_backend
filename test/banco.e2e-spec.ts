@@ -13,11 +13,11 @@ describe('Banco de teste (integração)', () => {
     await prisma.$disconnect();
   });
 
-  it('deve ter as 57 tabelas do MOD-03 e as novas (push, demonstração, rotinas e doses, avaliações, plano e recebimentos, contestação de CNPJ, álbum do pet, cuidador do dia, produtos, pedidos, pacotes e diário da estadia, recursos extras, visitas, planos dos clientes, conta do Jaguara e quem faz cada tarefa do dia; sem o memorial) quando as migrações são aplicadas', async () => {
+  it('deve ter as 57 tabelas do MOD-03 e as novas (push, demonstração, rotinas e doses, avaliações, plano e recebimentos, contestação de CNPJ, álbum do pet, cuidador do dia, produtos, pedidos, pacotes e diário da estadia, recursos extras, visitas, planos dos clientes, conta do Jaguara, quem faz cada tarefa do dia, aparelhos lembrados e preços das assinaturas; sem o memorial nem o calendário externo) quando as migrações são aplicadas', async () => {
     const [{ total }] = await prisma.$queryRaw<{ total: bigint }[]>`
       SELECT count(*) AS total FROM information_schema.tables
       WHERE table_schema = 'public' AND table_name <> '_prisma_migrations'`;
-    expect(Number(total)).toBe(88);
+    expect(Number(total)).toBe(89);
   });
 
   it('deve recusar conta ativa sem e-mail confirmado (RN02) quando grava no banco', async () => {

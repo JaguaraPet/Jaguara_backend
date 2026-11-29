@@ -4,6 +4,20 @@ import type { PrismaService } from '../../../compartilhado/prisma/prisma.service
 import { AgendaNotificacoesService } from './agenda-notificacoes.service';
 import { ConfiguracoesNotificacaoService } from './configuracoes-notificacao.service';
 
+const pendenteAdiado = {
+  id: 'a1',
+  destinatarioId: 'u1',
+  titulo: 'Remédio',
+  mensagem: 'Dose das 19h',
+  canal: 'PUSH',
+  origemTipo: 'ADIAMENTO',
+  origemId: 'n1',
+  status: 'AGENDADA',
+  dataProgramada: new Date('2026-11-26T22:15:00Z'),
+  dataEnvio: null,
+  lidaEm: null,
+};
+
 describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
   const usuario = { sub: 'u1', tipo: 'TUTOR' } as UsuarioAutenticado;
   const config = {
@@ -36,6 +50,10 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
           },
         ]),
         findUnique: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn((a: { data: Record<string, unknown> }) =>
+          Promise.resolve({ ...pendenteAdiado, ...a.data }),
+        ),
         create: jest.fn((a: { data: Record<string, unknown> }) =>
           Promise.resolve({ id: 'n2', dataEnvio: null, ...a.data }),
         ),
@@ -150,6 +168,22 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
       dataProgramada: '2026-11-26T22:15:00.000Z',
       titulo: 'Remédio',
     });
+    expect(prisma.notificacao.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        origemTipo: 'ADIAMENTO',
+        origemId: 'n1',
+      }) as object,
+    });
+    // Tocar de novo não cria outro lembrete: só troca o horário do que já está marcado.
+    prisma.notificacao.findFirst.mockResolvedValueOnce(pendenteAdiado);
+    prisma.notificacao.create.mockClear();
+    const deNovo = await configuracoes.adiar(usuario, 'n1', 60, agora);
+    expect(prisma.notificacao.create).not.toHaveBeenCalled();
+    expect(prisma.notificacao.update).toHaveBeenCalledWith({
+      where: { id: 'a1' },
+      data: { dataProgramada: new Date('2026-11-26T23:00:00Z'), tentativas: 0 },
+    });
+    expect(deNovo.dataProgramada).toBe('2026-11-26T23:00:00.000Z');
     expect(await codigo(configuracoes.adiar(usuario, 'n1', 2, agora))).toBe(
       'DADOS_INVALIDOS',
     );

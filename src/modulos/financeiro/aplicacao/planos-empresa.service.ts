@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { garantirMesmaEmpresa } from '../../../compartilhado/auth/escopo-empresa';
 import type { UsuarioAutenticado } from '../../../compartilhado/auth/usuario-autenticado';
@@ -17,6 +17,7 @@ import { emailDoPagador } from '../dominio/pagador';
 import { GatewayAssinaturas } from '../infra/gateway-assinaturas';
 import { GatewayIndisponivel } from '../infra/gateway-mercado-pago';
 import { assinaturaDaEmpresa, usuariosEmUso } from './limites-plano';
+import { PrecosPlataformaService } from './precos-plataforma.service';
 
 /**
  * Planos do Jaguara Enterprise: teste grátis de 14 dias, assinatura mensal pelo Mercado Pago
@@ -30,6 +31,7 @@ export class PlanosEmpresaService {
     private readonly prisma: PrismaService,
     private readonly gateway: GatewayAssinaturas,
     private readonly config: ConfigService<Ambiente, true>,
+    @Optional() private readonly precos?: PrecosPlataformaService,
   ) {}
 
   async ler(usuario: UsuarioAutenticado, empresaId: string) {
@@ -48,7 +50,7 @@ export class PlanosEmpresaService {
       periodoAte: a.periodoAte?.toISOString(),
       limites: { usuarios: plano.usuarios },
       uso: { usuarios: await usuariosEmUso(this.prisma, empresaId) },
-      planos: PLANOS,
+      planos: (await this.precos?.planos()) ?? PLANOS,
     };
   }
 
@@ -59,7 +61,7 @@ export class PlanosEmpresaService {
     plano: PlanoEmpresa,
   ) {
     garantirMesmaEmpresa(usuario, empresaId);
-    const escolhido = definicao(plano);
+    const escolhido = (await this.precos?.plano(plano)) ?? definicao(plano);
     if (!escolhido) throw Erros.dadosInvalidos('plano', 'Escolha um plano.');
     const atual = await assinaturaDaEmpresa(this.prisma, empresaId);
     const uso = await usuariosEmUso(this.prisma, empresaId);
