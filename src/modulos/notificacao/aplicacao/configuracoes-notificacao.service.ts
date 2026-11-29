@@ -25,6 +25,9 @@ export interface Notificacao {
   lida: boolean;
 }
 
+/** Lembrete adiado ("lembrar em 15 min"): a origem é o aviso que a pessoa adiou. */
+export const ORIGEM_ADIAMENTO = 'ADIAMENTO';
+
 /** Recebido e ainda não aberto: conta no número do sino e do ícone do app. */
 export const NAO_LIDA = { status: 'ENVIADA' as const, lidaEm: null };
 
@@ -131,19 +134,38 @@ export class ConfiguracoesNotificacaoService {
         'Só dá para adiar um aviso que você já recebeu.',
       );
     }
-    const nova = await this.prisma.notificacao.create({
-      data: {
+    // Um adiamento por aviso: tocar de novo só troca o horário (não acumula 300 lembretes).
+    const chave =
+      original.origemTipo === ORIGEM_ADIAMENTO
+        ? original.origemId
+        : original.id;
+    const quando = new Date(agora.getTime() + minutos * 60_000);
+    const pendente = await this.prisma.notificacao.findFirst({
+      where: {
         destinatarioId: original.destinatarioId,
-        titulo: original.titulo,
-        mensagem: original.mensagem,
-        canal: original.canal,
-        origemTipo: original.origemTipo,
-        origemId: original.origemId,
-        dataProgramada: new Date(agora.getTime() + minutos * 60_000),
+        origemTipo: ORIGEM_ADIAMENTO,
+        origemId: chave,
         status: 'AGENDADA',
-        tentativas: 0,
       },
     });
+    const nova = pendente
+      ? await this.prisma.notificacao.update({
+          where: { id: pendente.id },
+          data: { dataProgramada: quando, tentativas: 0 },
+        })
+      : await this.prisma.notificacao.create({
+          data: {
+            destinatarioId: original.destinatarioId,
+            titulo: original.titulo,
+            mensagem: original.mensagem,
+            canal: original.canal,
+            origemTipo: ORIGEM_ADIAMENTO,
+            origemId: chave,
+            dataProgramada: quando,
+            status: 'AGENDADA',
+            tentativas: 0,
+          },
+        });
     return this.paraResposta(nova);
   }
 
