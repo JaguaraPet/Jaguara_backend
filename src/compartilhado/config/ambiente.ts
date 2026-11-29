@@ -82,6 +82,12 @@ export const esquemaAmbiente = z.object({
     z.url().optional(),
   ),
 
+  // Backup diário do banco com teste de restauração (RNF07). Só no worker de produção e da prévia.
+  BACKUP_DIARIO: z.preprocess(
+    (valor) => valor === 'true' || valor === true,
+    z.boolean(),
+  ),
+
   // Push pelo Expo (ARQ-03, UC-31). Desligado, o push é só registrado no log.
   PUSH_EXPO: z.preprocess(
     (valor) => valor === 'true' || valor === true,
