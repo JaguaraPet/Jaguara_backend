@@ -211,19 +211,31 @@ describe('AutenticacaoService', () => {
         jwt as unknown as JwtService,
         revogadas as unknown as SessoesRevogadas,
         { get: jest.fn(() => 15) } as unknown as ConfigService<Ambiente, true>,
-        { registrar: jest.fn().mockResolvedValue(undefined) } as unknown as AuditoriaService,
+        {
+          registrar: jest.fn().mockResolvedValue(undefined),
+        } as unknown as AuditoriaService,
         { conferir } as unknown as DoisFatoresService,
       );
-      prisma.usuario.findUnique.mockResolvedValue(criarUsuario({ senhaHash, totpAtivadoEm: new Date() }));
+      prisma.usuario.findUnique.mockResolvedValue(
+        criarUsuario({ senhaHash, totpAtivadoEm: new Date() }),
+      );
     });
 
     it('com o código certo e o pedido de lembrar, devolve o token do aparelho e guarda só o hash', async () => {
-      const tokens = await comDoisFatores.login('ana@exemplo.com', SENHA, 'Chrome', {
-        codigo: '123456',
-        lembrarDispositivo: true,
-      });
+      const tokens = await comDoisFatores.login(
+        'ana@exemplo.com',
+        SENHA,
+        'Chrome',
+        {
+          codigo: '123456',
+          lembrarDispositivo: true,
+        },
+      );
       expect(tokens.dispositivoConfiavel).toEqual(expect.any(String));
-      const criado = prisma.dispositivoConfiavel.create.mock.calls[0][0].data;
+      const [[{ data: criado }]] = prisma.dispositivoConfiavel.create.mock
+        .calls as [
+        [{ data: { token: string; usuarioId: string; expiraEm: Date } }],
+      ];
       expect(criado.token).toBe(hashDe(tokens.dispositivoConfiavel!));
       expect(criado.usuarioId).toBe('u1');
       const dias = (criado.expiraEm.getTime() - Date.now()) / 86_400_000;
@@ -232,22 +244,46 @@ describe('AutenticacaoService', () => {
     });
 
     it('no aparelho lembrado e dentro do prazo, entra sem o código', async () => {
-      prisma.dispositivoConfiavel.findUnique.mockResolvedValue({ usuarioId: 'u1', expiraEm: new Date(Date.now() + 86_400_000) });
-      const tokens = await comDoisFatores.login('ana@exemplo.com', SENHA, 'Chrome', { dispositivoConfiavel: 'tok' });
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValue({
+        usuarioId: 'u1',
+        expiraEm: new Date(Date.now() + 86_400_000),
+      });
+      const tokens = await comDoisFatores.login(
+        'ana@exemplo.com',
+        SENHA,
+        'Chrome',
+        { dispositivoConfiavel: 'tok' },
+      );
       expect(tokens.accessToken).toBe('access-token');
       expect(conferir).not.toHaveBeenCalled();
-      expect(prisma.dispositivoConfiavel.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { token: hashDe('tok') } }));
+      expect(prisma.dispositivoConfiavel.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { token: hashDe('tok') } }),
+      );
     });
 
     it('aparelho vencido ou de outra pessoa continua pedindo o código', async () => {
-      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({ usuarioId: 'u1', expiraEm: new Date(Date.now() - 1000) });
-      expect(await codigoDoErro(comDoisFatores.login('ana@exemplo.com', SENHA, 'x', { dispositivoConfiavel: 'tok' }))).toBe(
-        'DOIS_FATORES_NECESSARIO',
-      );
-      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({ usuarioId: 'outra', expiraEm: new Date(Date.now() + 86_400_000) });
-      expect(await codigoDoErro(comDoisFatores.login('ana@exemplo.com', SENHA, 'x', { dispositivoConfiavel: 'tok' }))).toBe(
-        'DOIS_FATORES_NECESSARIO',
-      );
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({
+        usuarioId: 'u1',
+        expiraEm: new Date(Date.now() - 1000),
+      });
+      expect(
+        await codigoDoErro(
+          comDoisFatores.login('ana@exemplo.com', SENHA, 'x', {
+            dispositivoConfiavel: 'tok',
+          }),
+        ),
+      ).toBe('DOIS_FATORES_NECESSARIO');
+      prisma.dispositivoConfiavel.findUnique.mockResolvedValueOnce({
+        usuarioId: 'outra',
+        expiraEm: new Date(Date.now() + 86_400_000),
+      });
+      expect(
+        await codigoDoErro(
+          comDoisFatores.login('ana@exemplo.com', SENHA, 'x', {
+            dispositivoConfiavel: 'tok',
+          }),
+        ),
+      ).toBe('DOIS_FATORES_NECESSARIO');
     });
   });
 

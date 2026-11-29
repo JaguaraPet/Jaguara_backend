@@ -152,28 +152,53 @@ export class AutenticacaoService {
     if (!lembrarAgora) return tokens;
     return {
       ...tokens,
-      dispositivoConfiavel: await this.lembrarDispositivo(usuario.id, dispositivo, agora),
+      dispositivoConfiavel: await this.lembrarDispositivo(
+        usuario.id,
+        dispositivo,
+        agora,
+      ),
     };
   }
 
   /** O token do aparelho é deste usuário e ainda vale. */
-  private async dispositivoLembrado(usuarioId: string, token: string, agora: Date): Promise<boolean> {
+  private async dispositivoLembrado(
+    usuarioId: string,
+    token: string,
+    agora: Date,
+  ): Promise<boolean> {
     const registro = await this.prisma.dispositivoConfiavel.findUnique({
       where: { token: this.hashToken(token) },
       select: { usuarioId: true, expiraEm: true },
     });
-    return !!registro && registro.usuarioId === usuarioId && registro.expiraEm > agora;
+    return (
+      !!registro &&
+      registro.usuarioId === usuarioId &&
+      registro.expiraEm > agora
+    );
   }
 
   /** Guarda o aparelho por 30 dias (só o hash) e devolve o token para ele. */
-  private async lembrarDispositivo(usuarioId: string, dispositivo: string | undefined, agora: Date): Promise<string> {
+  private async lembrarDispositivo(
+    usuarioId: string,
+    dispositivo: string | undefined,
+    agora: Date,
+  ): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    const expiraEm = new Date(agora.getTime() + DIAS_DISPOSITIVO_CONFIAVEL * 24 * 60 * 60 * 1000);
+    const expiraEm = new Date(
+      agora.getTime() + DIAS_DISPOSITIVO_CONFIAVEL * 24 * 60 * 60 * 1000,
+    );
     await this.prisma.$transaction([
       // Aproveita para tirar os vencidos desta pessoa.
-      this.prisma.dispositivoConfiavel.deleteMany({ where: { usuarioId, expiraEm: { lte: agora } } }),
+      this.prisma.dispositivoConfiavel.deleteMany({
+        where: { usuarioId, expiraEm: { lte: agora } },
+      }),
       this.prisma.dispositivoConfiavel.create({
-        data: { token: this.hashToken(token), usuarioId, dispositivo: dispositivo?.slice(0, 255), expiraEm },
+        data: {
+          token: this.hashToken(token),
+          usuarioId,
+          dispositivo: dispositivo?.slice(0, 255),
+          expiraEm,
+        },
       }),
     ]);
     await this.auditoria.registrar({

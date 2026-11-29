@@ -151,7 +151,9 @@ export class DoisFatoresService {
         },
       }),
       // Os aparelhos lembrados deixam de valer junto.
-      this.prisma.dispositivoConfiavel.deleteMany({ where: { usuarioId: usuario.sub } }),
+      this.prisma.dispositivoConfiavel.deleteMany({
+        where: { usuarioId: usuario.sub },
+      }),
     ]);
     await this.auditoria.registrar({
       acao: 'DOIS_FATORES_DESATIVADO',
