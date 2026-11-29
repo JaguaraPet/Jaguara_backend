@@ -44,6 +44,9 @@ describe('RecuperacaoSenhaService (UC-03, RN05, RN06)', () => {
         findMany: jest.fn().mockResolvedValue([{ id: 's1' }]),
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
+      dispositivoConfiavel: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     const fila = { enviar: jest.fn().mockResolvedValue(undefined) };

@@ -121,6 +121,16 @@ paths:
                     Código do aplicativo autenticador (6 dígitos) ou de recuperação. Sem ele, quem ligou a
                     verificação em duas etapas recebe 401 com codigo DOIS_FATORES_NECESSARIO e envia de novo
                     com o código; código errado recebe CODIGO_DOIS_FATORES_INVALIDO e conta como tentativa.
+                lembrarDispositivo:
+                  type: boolean
+                  description: >-
+                    Com o código certo, lembra este aparelho por 30 dias: a resposta traz dispositivoConfiavel.
+                dispositivoConfiavel:
+                  type: string
+                  maxLength: 255
+                  description: >-
+                    Token que o aparelho recebeu ao ser lembrado. Enquanto vale (30 dias), dispensa o código da
+                    verificação em duas etapas. Trocar a senha ou desligar a segunda etapa invalida todos.
       responses:
         '200':
           description: Sessão criada.
@@ -6562,6 +6572,9 @@ components:
         accessToken: { type: string }
         refreshToken: { type: string }
         expiraEm: { type: string, format: date-time }
+        dispositivoConfiavel:
+          type: string
+          description: Só no login com lembrarDispositivo; o aparelho guarda e manda nos próximos logins.
     Endereco:
       type: object
       required: [cep, logradouro, numero, bairro, cidade, uf]

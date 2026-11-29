@@ -1398,6 +1398,21 @@ model Sessao {
   @@map("sessao")
 }
 
+/// Aparelho em que a pessoa marcou "lembrar deste dispositivo" na verificação em duas etapas:
+/// por 30 dias, a senha nele basta. Só o hash do token fica no banco.
+model DispositivoConfiavel {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token       String   @unique @db.VarChar(255)
+  usuarioId   String   @map("usuario_id") @db.Uuid
+  dispositivo String?  @db.VarChar(255)
+  expiraEm    DateTime @map("expira_em") @db.Timestamptz(6)
+  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_dispositivo_confiavel_usuario_id")
+
+  @@index([usuarioId], map: "ix_dispositivo_confiavel_usuario")
+  @@map("dispositivo_confiavel")
+}
+
 model SolicitacaoPrivacidade {
   id              String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tipo            TipoSolicitacaoPrivacidade
@@ -1588,6 +1603,7 @@ model Usuario {
   registroClinico         RegistroClinico[]
   relatorio               Relatorio[]
   sessao                  Sessao[]
+  dispositivosConfiaveis  DispositivoConfiavel[]
   solicitacaoPrivacidade  SolicitacaoPrivacidade[]
   tokenAcesso             TokenAcesso[]
   tutor                   Tutor?

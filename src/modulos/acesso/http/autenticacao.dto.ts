@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -21,6 +22,17 @@ export class LoginDto {
   @IsString()
   @MaxLength(20)
   codigo?: string;
+
+  /** Com o código certo, lembra este aparelho por 30 dias (a resposta traz dispositivoConfiavel). */
+  @IsOptional()
+  @IsBoolean()
+  lembrarDispositivo?: boolean;
+
+  /** Token que o aparelho recebeu ao ser lembrado: dispensa o código enquanto vale. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  dispositivoConfiavel?: string;
 }
 
 export class RenovacaoDto {
