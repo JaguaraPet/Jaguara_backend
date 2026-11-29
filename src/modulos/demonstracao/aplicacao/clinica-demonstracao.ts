@@ -1123,18 +1123,16 @@ export async function criarClinicaDemonstracao(
     };
   });
   // Demonstração do tutor: os pets dela estão no hotel nesses dias, então fora do hotel a agenda
-  // não os usa (a conta é aproximada: diárias de 24 horas a partir da entrada).
+  // não os usa. A conta é folgada (do começo do dia da entrada ao fim do dia da saída), porque a
+  // hora de entrada e de saída do hotel não é a mesma da lista: assim nada cai em cima da estadia.
   const noHotelDaTutora = foraDoHotel
     ? PERFIS_DEMONSTRACAO.HOTEL_PET.estadias
         .filter((e) => PETS_DA_TUTORA.includes(e.pet))
-        .map((e) => {
-          const inicioHotel = emBrasilia(agora, e.inicio, e.hora);
-          return {
-            pet: e.pet,
-            inicio: inicioHotel,
-            fim: new Date(inicioHotel.getTime() + e.diarias * 86_400_000),
-          };
-        })
+        .map((e) => ({
+          pet: e.pet,
+          inicio: emBrasilia(agora, e.inicio, '00:00'),
+          fim: emBrasilia(agora, e.inicio + e.diarias, '23:59'),
+        }))
     : [];
   // E os horários que os pets dela já têm nas empresas montadas antes: um pet não está em dois
   // lugares ao mesmo tempo (o banco também recusa dois agendamentos dele no mesmo horário).
