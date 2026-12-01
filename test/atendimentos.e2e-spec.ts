@@ -22,6 +22,8 @@ describe('UC-23 · Registro de atendimento com itens e auditoria (API)', () => {
   let hidratacao: string;
   let ocorrido: string;
   let futuro: string;
+  let outroOcorrido: string;
+  let shampoo: string;
   let atendimento: Atendimento;
 
   const http = () => request(app.getHttpServer());
@@ -81,7 +83,19 @@ describe('UC-23 · Registro de atendimento com itens e auditoria (API)', () => {
       ).id;
     };
     ocorrido = await agendar(-2);
+    outroOcorrido = await agendar(-4);
     futuro = await agendar(24);
+    shampoo = (
+      await prisma.produto.create({
+        data: {
+          empresaId,
+          nome: 'Shampoo dermatológico',
+          categoria: 'HIGIENE',
+          preco: 64,
+          estoque: 5,
+        },
+      })
+    ).id;
     // O preço mudou depois da contratação (CT-23-01).
     await prisma.servico.update({ where: { id: banho }, data: { preco: 70 } });
   });
@@ -122,6 +136,33 @@ describe('UC-23 · Registro de atendimento com itens e auditoria (API)', () => {
       where: { id: ocorrido },
     });
     expect(agendamento.status).toBe('REALIZADO');
+  });
+
+  it('deve vender um produto no atendimento e tirar do estoque', async () => {
+    const resposta = await como(
+      token,
+      http()
+        .post(`/v1/agendamentos/${outroOcorrido}/atendimento`)
+        .send({
+          procedimentosRealizados: 'Banho com shampoo dermatológico',
+          itens: [
+            { servicoId: banho, quantidade: 1 },
+            { produtoId: shampoo, quantidade: 2 },
+          ],
+        }),
+    ).expect(201);
+    expect((resposta.body as Atendimento).total).toBe(60 + 2 * 64);
+    const produto = await prisma.produto.findUniqueOrThrow({
+      where: { id: shampoo },
+    });
+    expect(produto.estoque).toBe(3);
+    // Item sem serviço nem produto continua recusado.
+    await como(
+      token,
+      http()
+        .post(`/v1/agendamentos/${futuro}/atendimento`)
+        .send({ procedimentosRealizados: 'x', itens: [{ quantidade: 1 }] }),
+    ).expect(422);
   });
 
   it('deve recusar registro repetido, agendamento futuro, dados incompletos e outra empresa', async () => {

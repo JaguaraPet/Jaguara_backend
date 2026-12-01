@@ -20,6 +20,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -34,9 +35,15 @@ import {
   AtendimentosService,
 } from '../aplicacao/atendimentos.service';
 
+/** Um serviço ou um produto vendido no atendimento: um dos dois ids, nunca os dois. */
 export class ItemAtendimentoDto {
+  @ValidateIf((item: ItemAtendimentoDto) => !item.produtoId)
   @IsUUID('all', { message: 'Escolha o serviço do item' })
-  servicoId: string;
+  servicoId?: string;
+
+  @ValidateIf((item: ItemAtendimentoDto) => !item.servicoId)
+  @IsUUID('all', { message: 'Escolha o produto do item' })
+  produtoId?: string;
 
   @IsInt({ message: 'Informe a quantidade' })
   @Min(1, { message: 'A quantidade mínima é 1' })
