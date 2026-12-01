@@ -83,14 +83,16 @@ describe('UC-38 · Catálogo de serviços e recursos (API)', () => {
         status: 'ATIVO',
       },
     });
+    // Sempre no futuro: com data fixa, o teste quebrava quando a data passava.
+    const inicio = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
     const agendamento = await prisma.agendamento.create({
       data: {
         servicoId,
         petId: pet.id,
         precoContratado: 60,
         status: 'AGENDADO',
-        dataHoraInicio: new Date('2026-12-01T13:00:00Z'),
-        dataHoraFim: new Date('2026-12-01T14:00:00Z'),
+        dataHoraInicio: inicio,
+        dataHoraFim: new Date(inicio.getTime() + 60 * 60 * 1000),
         criadoEm: new Date(),
       },
     });
