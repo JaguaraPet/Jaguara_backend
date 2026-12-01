@@ -135,6 +135,8 @@
     "@scarf/scarf": false
   },
   "overrides": {
-    "effect": "3.22.4"
+    "effect": "3.22.4",
+    "engine.io": "6.6.12",
+    "cross-spawn": "7.1.2"
   }
 }
