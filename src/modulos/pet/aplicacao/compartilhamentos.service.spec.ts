@@ -100,6 +100,21 @@ describe('CompartilhamentosService (UC-11, RN15)', () => {
     await expect(servico.listar(tutor, 'p1')).resolves.toHaveLength(1);
   });
 
+  it('não deve devolver link quando compartilha com uma empresa', async () => {
+    const { prisma, fila, servico } = montar();
+    prisma.compartilhamentoPet.create.mockResolvedValueOnce({
+      ...compartilhamento,
+      empresaId: 'e1',
+      destinatarioEmail: null,
+    });
+    const criado = await servico.compartilhar(tutor, 'p1', {
+      empresaId: 'e1',
+      escopos: ['VACINAS'],
+    });
+    expect(criado.link).toBeUndefined();
+    expect(fila.enviar).not.toHaveBeenCalled();
+  });
+
   it('CT-11-02: deve mostrar só as seções compartilhadas e cortar link revogado', async () => {
     const { prisma, servico } = montar();
     await expect(servico.verPorLink('t')).resolves.toMatchObject({

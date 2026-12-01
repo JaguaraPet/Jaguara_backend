@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Jaguara API
-  version: 1.83.0
+  version: 1.84.0
   summary: API REST da plataforma Jaguara (tutores e empresas Enterprise).
   description: |
     Contrato da API do Jaguara (tarefa JAG-68). Os recursos seguem o modelo de classes
@@ -1955,9 +1955,13 @@ paths:
     get:
       tags: [Rotina]
       summary: Notificações do usuário, enviadas e agendadas (UC-31)
+      description: >-
+        Primeiro os avisos recebidos nos últimos 30 dias, do mais novo para o mais antigo (até
+        100), depois os próximos lembretes, do mais perto para o mais longe (até 30). Avisos com
+        mais de 30 dias saem da lista e são apagados pela limpeza diária do worker.
       responses:
         '200':
-          description: As 50 mais recentes.
+          description: Avisos recebidos e, depois deles, os próximos lembretes.
           content:
             application/json:
               schema:
@@ -1983,6 +1987,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+  /notificacoes/lidas:
+    delete:
+      tags: [Rotina]
+      summary: Apagar os avisos já lidos (UC-31)
+      description: Limpa da lista os avisos recebidos que a pessoa já abriu. Os lembretes programados ficam.
+      responses:
+        '200':
+          description: O número do sino e quantos avisos saíram.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, apagadas]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  apagadas: { type: integer, minimum: 0 }
+  /notificacoes/{notificacaoId}:
+    parameters:
+      - in: path
+        name: notificacaoId
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Rotina]
+      summary: Apagar um aviso recebido (UC-31)
+      description: Só o dono e só aviso já recebido; lembrete ainda programado não sai por aqui (responde 404).
+      responses:
+        '200':
+          description: Quantos avisos continuam não lidos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotalNaoLidas' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
   /notificacoes/{notificacaoId}/leitura:
     parameters:
       - in: path
@@ -7035,7 +7072,12 @@ components:
           properties:
             id: { type: string, format: uuid }
             status: { type: string, enum: [ATIVO, REVOGADO, EXPIRADO] }
-            link: { type: string, format: uri }
+            link:
+              type: string
+              format: uri
+              description: >-
+                Só na criação de um compartilhamento por e-mail: a página da ficha para quem recebe.
+                Com empresa não há link (ela vê o pet dentro do sistema).
     VacinacaoEntrada:
       type: object
       required: [nomeVacina, dataAplicacao, responsavelAplicacao]

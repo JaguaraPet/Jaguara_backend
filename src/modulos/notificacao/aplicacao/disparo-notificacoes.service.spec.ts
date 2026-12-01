@@ -22,6 +22,7 @@ describe('DisparoNotificacoesService (DS-06)', () => {
         findMany: jest.fn().mockResolvedValue(vencidas),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
       },
     };
     const fila = { enviar: jest.fn().mockResolvedValue(undefined) };
@@ -73,6 +74,8 @@ describe('DisparoNotificacoesService (DS-06)', () => {
     expect(prisma.notificacao.update).toHaveBeenCalledWith({
       where: { id: 'n1' },
       data: {
+        status: 'AGENDADA',
+        dataEnvio: null,
         tentativas: 1,
         dataProgramada: new Date('2026-11-21T12:01:00Z'),
       },
@@ -88,10 +91,44 @@ describe('DisparoNotificacoesService (DS-06)', () => {
     await servico.disparar(agora);
     expect(prisma.notificacao.update).toHaveBeenCalledWith({
       where: { id: 'n1' },
-      data: { status: 'FALHOU', tentativas: 5 },
+      data: { status: 'FALHOU', dataEnvio: null, tentativas: 5 },
     });
     expect(auditoria.registrar).toHaveBeenCalledWith(
       expect.objectContaining({ acao: 'NOTIFICACAO_FALHOU', nivel: 'ALERTA' }),
     );
+  });
+
+  it('deve marcar como enviada antes de mandar e pular a que outro worker já pegou', async () => {
+    const { prisma, push, servico } = montar([notificacao()]);
+    const ordem: string[] = [];
+    prisma.notificacao.updateMany.mockImplementationOnce(() => {
+      ordem.push('marcou');
+      return Promise.resolve({ count: 1 });
+    });
+    push.enviar.mockImplementationOnce(() => {
+      ordem.push('enviou');
+      return Promise.resolve(undefined);
+    });
+    await servico.disparar(agora);
+    expect(ordem).toEqual(['marcou', 'enviou']);
+
+    prisma.notificacao.updateMany.mockResolvedValueOnce({ count: 0 });
+    push.enviar.mockClear();
+    await expect(servico.disparar(agora)).resolves.toEqual({
+      enviadas: 0,
+      falhas: 0,
+    });
+    expect(push.enviar).not.toHaveBeenCalled();
+  });
+
+  it('deve apagar os avisos com mais de 30 dias e manter os programados', async () => {
+    const { prisma, servico } = montar([]);
+    await expect(servico.limpar(agora)).resolves.toBe(3);
+    expect(prisma.notificacao.deleteMany).toHaveBeenCalledWith({
+      where: {
+        status: { in: ['ENVIADA', 'FALHOU', 'CANCELADA'] },
+        dataProgramada: { lt: new Date('2026-10-22T12:00:00Z') },
+      },
+    });
   });
 });
