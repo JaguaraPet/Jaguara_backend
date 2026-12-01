@@ -46,7 +46,7 @@ jobs:
           echo "falhas=$falhas" >> "$GITHUB_OUTPUT"
 
       - name: Abrir ou fechar o alerta
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           FALHAS: ${{ steps.conferir.outputs.falhas }}
         with:
