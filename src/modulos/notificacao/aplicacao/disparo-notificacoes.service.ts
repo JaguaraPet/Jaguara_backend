@@ -4,6 +4,7 @@ import { PrismaService } from '../../../compartilhado/prisma/prisma.service';
 import { aposFalha } from '../dominio/programacao';
 import { ENVIO_PUSH } from '../infra/envio-push';
 import type { EnvioPush } from '../infra/envio-push';
+import { inicioDaLista } from './configuracoes-notificacao.service';
 import { FilaEmailService } from './fila-email.service';
 
 /** Quantas notificações vencidas o worker trata por rodada. */
@@ -36,6 +37,13 @@ export class DisparoNotificacoesService {
     let enviadas = 0;
     let falhas = 0;
     for (const n of vencidas) {
+      // Marca como enviada antes de mandar: quando o push chega no celular, o aviso já está
+      // na lista e no número do sino. Se outro worker pegou primeiro, pula.
+      const { count } = await this.prisma.notificacao.updateMany({
+        where: { id: n.id, status: 'AGENDADA' },
+        data: { status: 'ENVIADA', dataEnvio: new Date() },
+      });
+      if (count === 0) continue;
       try {
         if (n.canal === 'EMAIL') {
           await this.fila.enviar('NOTIFICACAO', n.destinatario.email, {
@@ -47,10 +55,6 @@ export class DisparoNotificacoesService {
             notificacaoId: n.id,
           });
         }
-        await this.prisma.notificacao.updateMany({
-          where: { id: n.id, status: 'AGENDADA' },
-          data: { status: 'ENVIADA', dataEnvio: new Date() },
-        });
         enviadas += 1;
       } catch (erro) {
         falhas += 1;
@@ -70,8 +74,13 @@ export class DisparoNotificacoesService {
       where: { id: n.id },
       data:
         decisao.status === 'FALHOU'
-          ? { status: 'FALHOU', tentativas: n.tentativas + 1 }
-          : { tentativas: n.tentativas + 1, dataProgramada: decisao.proxima },
+          ? { status: 'FALHOU', dataEnvio: null, tentativas: n.tentativas + 1 }
+          : {
+              status: 'AGENDADA',
+              dataEnvio: null,
+              tentativas: n.tentativas + 1,
+              dataProgramada: decisao.proxima,
+            },
     });
     this.log.warn(`Falha ao enviar a notificação ${n.id}: ${String(erro)}`);
     if (decisao.status === 'FALHOU') {
@@ -83,5 +92,19 @@ export class DisparoNotificacoesService {
         detalhes: `${n.titulo}: ${String(erro).slice(0, 500)}`,
       });
     }
+  }
+
+  /**
+   * Limpeza diária: apaga os avisos enviados, cancelados ou que falharam há mais de 30 dias.
+   * Eles já não aparecem na lista do app (DIAS_NA_LISTA); os lembretes programados ficam.
+   */
+  async limpar(agora = new Date()): Promise<number> {
+    const { count } = await this.prisma.notificacao.deleteMany({
+      where: {
+        status: { in: ['ENVIADA', 'FALHOU', 'CANCELADA'] },
+        dataProgramada: { lt: inicioDaLista(agora) },
+      },
+    });
+    return count;
   }
 }

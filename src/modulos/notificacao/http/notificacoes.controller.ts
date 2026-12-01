@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseEnumPipe,
@@ -99,6 +100,25 @@ export class NotificacoesController {
     @UsuarioAtual() usuario: UsuarioAutenticado,
   ): Promise<{ total: number }> {
     return this.configuracoes.marcarTodasLidas(usuario);
+  }
+
+  /** "Apagar as lidas": limpa da lista os avisos que a pessoa já abriu. */
+  @Autenticado()
+  @Delete('lidas')
+  apagarLidas(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<{ total: number; apagadas: number }> {
+    return this.configuracoes.apagarLidas(usuario);
+  }
+
+  /** Apaga um aviso recebido da lista; devolve o novo número do sino. */
+  @Autenticado()
+  @Delete(':notificacaoId')
+  apagar(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('notificacaoId', ParseUUIDPipe) notificacaoId: string,
+  ): Promise<{ total: number }> {
+    return this.configuracoes.apagar(usuario, notificacaoId);
   }
 
   @Autenticado()

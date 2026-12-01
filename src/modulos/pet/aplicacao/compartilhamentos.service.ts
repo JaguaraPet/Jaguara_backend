@@ -26,7 +26,7 @@ export interface Compartilhamento {
   status: SituacaoLink;
   /** Recado para quem cuida, mostrado no link por e-mail. */
   recado?: string;
-  /** Só na criação: o link não é guardado em texto puro. */
+  /** Só na criação e só por e-mail: o link não é guardado em texto puro. */
   link?: string;
 }
 
@@ -122,7 +122,10 @@ export class CompartilhamentosService {
           : null,
       });
     }
-    return { ...this.resposta(criado), link };
+    // Com empresa, o acesso é dentro do sistema: não há página de link para abrir.
+    return criado.destinatarioEmail
+      ? { ...this.resposta(criado), link }
+      : this.resposta(criado);
   }
 
   /** O tutor revoga a qualquer momento; o acesso cai na hora (RN15). */

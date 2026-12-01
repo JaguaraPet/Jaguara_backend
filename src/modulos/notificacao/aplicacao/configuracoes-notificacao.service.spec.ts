@@ -145,7 +145,55 @@ describe('Notificações: preferências e agenda (UC-31, RN37)', () => {
         configuracoes.salvar(usuario, 'VACINA', { ...dados, canais: [] }),
       ),
     ).toBe('DADOS_INVALIDOS');
-    await expect(configuracoes.notificacoes(usuario)).resolves.toHaveLength(1);
+    await expect(configuracoes.notificacoes(usuario)).resolves.toHaveLength(2);
+  });
+
+  it('deve listar primeiro os avisos recebidos, do mais novo, e depois os próximos lembretes', async () => {
+    const { prisma, configuracoes } = montar();
+    const agora = new Date('2026-12-01T12:00:00Z');
+    const base = {
+      titulo: 'Aviso',
+      mensagem: 'm',
+      canal: 'PUSH',
+      lidaEm: null,
+    };
+    prisma.notificacao.findMany
+      .mockResolvedValueOnce([
+        {
+          ...base,
+          id: 'novo',
+          status: 'ENVIADA',
+          dataProgramada: agora,
+          dataEnvio: agora,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          ...base,
+          id: 'futuro',
+          status: 'AGENDADA',
+          dataProgramada: new Date('2027-03-01T12:00:00Z'),
+          dataEnvio: null,
+        },
+      ]);
+    const lista = await configuracoes.notificacoes(usuario, agora);
+    expect(lista.map((n) => n.id)).toEqual(['novo', 'futuro']);
+    expect(prisma.notificacao.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          destinatarioId: 'u1',
+          status: 'ENVIADA',
+          dataProgramada: { gte: new Date('2026-11-01T12:00:00Z') },
+        },
+        orderBy: [{ dataEnvio: 'desc' }, { dataProgramada: 'desc' }],
+      }),
+    );
+    expect(prisma.notificacao.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { destinatarioId: 'u1', status: 'AGENDADA' },
+        orderBy: { dataProgramada: 'asc' },
+      }),
+    );
   });
 
   it('deve adiar só um aviso já recebido, do próprio usuário, de 5 min a 1 dia', async () => {

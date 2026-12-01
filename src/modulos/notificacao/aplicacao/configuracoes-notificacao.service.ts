@@ -31,6 +31,17 @@ export const ORIGEM_ADIAMENTO = 'ADIAMENTO';
 /** Recebido e ainda não aberto: conta no número do sino e do ícone do app. */
 export const NAO_LIDA = { status: 'ENVIADA' as const, lidaEm: null };
 
+/** Avisos recebidos ficam na lista por 30 dias; depois o worker apaga (limpeza diária). */
+export const DIAS_NA_LISTA = 30;
+/** Quantos avisos recebidos e quantos lembretes programados a lista traz. */
+const MAXIMO_RECEBIDOS = 100;
+const MAXIMO_PROGRAMADOS = 30;
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+/** Início da janela da lista: o que foi enviado antes disso não aparece nem conta no sino. */
+export const inicioDaLista = (agora: Date) =>
+  new Date(agora.getTime() - DIAS_NA_LISTA * DIA_MS);
+
 /** Preferências de notificação (RN37) e a caixa de notificações do usuário (UC-31). */
 @Injectable()
 export class ConfiguracoesNotificacaoService {
@@ -192,22 +203,45 @@ export class ConfiguracoesNotificacaoService {
   }
 
   /** Notificações já enviadas e as próximas, mais recentes primeiro. */
-  async notificacoes(usuario: UsuarioAutenticado): Promise<Notificacao[]> {
-    const lista = await this.prisma.notificacao.findMany({
-      where: {
-        destinatarioId: usuario.sub,
-        status: { in: ['AGENDADA', 'ENVIADA'] },
-      },
-      orderBy: { dataProgramada: 'desc' },
-      take: 50,
-    });
-    return lista.map((n) => this.paraResposta(n));
+  /**
+   * A lista do sino: os avisos recebidos nos últimos 30 dias, do mais novo para o mais antigo,
+   * e depois os próximos lembretes, do mais perto para o mais longe. Antes, os dois vinham juntos
+   * pela data programada e os lembretes do futuro empurravam os avisos novos para fora da lista.
+   */
+  async notificacoes(
+    usuario: UsuarioAutenticado,
+    agora = new Date(),
+  ): Promise<Notificacao[]> {
+    const [recebidas, programadas] = await Promise.all([
+      this.prisma.notificacao.findMany({
+        where: {
+          destinatarioId: usuario.sub,
+          status: 'ENVIADA',
+          dataProgramada: { gte: inicioDaLista(agora) },
+        },
+        orderBy: [{ dataEnvio: 'desc' }, { dataProgramada: 'desc' }],
+        take: MAXIMO_RECEBIDOS,
+      }),
+      this.prisma.notificacao.findMany({
+        where: { destinatarioId: usuario.sub, status: 'AGENDADA' },
+        orderBy: { dataProgramada: 'asc' },
+        take: MAXIMO_PROGRAMADOS,
+      }),
+    ]);
+    return [...recebidas, ...programadas].map((n) => this.paraResposta(n));
   }
 
   /** Número do sino e do ícone do app: avisos recebidos e ainda não abertos. */
-  async naoLidas(usuario: UsuarioAutenticado): Promise<{ total: number }> {
+  async naoLidas(
+    usuario: UsuarioAutenticado,
+    agora = new Date(),
+  ): Promise<{ total: number }> {
     const total = await this.prisma.notificacao.count({
-      where: { destinatarioId: usuario.sub, ...NAO_LIDA },
+      where: {
+        destinatarioId: usuario.sub,
+        ...NAO_LIDA,
+        dataProgramada: { gte: inicioDaLista(agora) },
+      },
     });
     return { total };
   }
@@ -239,5 +273,35 @@ export class ConfiguracoesNotificacaoService {
       data: { lidaEm: new Date() },
     });
     return { total: 0 };
+  }
+
+  /** Apaga um aviso recebido da lista. Lembrete ainda programado não sai por aqui. */
+  async apagar(
+    usuario: UsuarioAutenticado,
+    notificacaoId: string,
+  ): Promise<{ total: number }> {
+    const { count } = await this.prisma.notificacao.deleteMany({
+      where: {
+        id: notificacaoId,
+        destinatarioId: usuario.sub,
+        status: { not: 'AGENDADA' },
+      },
+    });
+    if (count === 0) throw Erros.naoEncontrado('Aviso não encontrado');
+    return this.naoLidas(usuario);
+  }
+
+  /** "Apagar as lidas": limpa da lista os avisos recebidos que a pessoa já abriu. */
+  async apagarLidas(
+    usuario: UsuarioAutenticado,
+  ): Promise<{ total: number; apagadas: number }> {
+    const { count } = await this.prisma.notificacao.deleteMany({
+      where: {
+        destinatarioId: usuario.sub,
+        status: 'ENVIADA',
+        lidaEm: { not: null },
+      },
+    });
+    return { ...(await this.naoLidas(usuario)), apagadas: count };
   }
 }

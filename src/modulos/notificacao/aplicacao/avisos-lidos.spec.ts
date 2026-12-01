@@ -10,6 +10,7 @@ describe('Avisos lidos no sino (UC-31)', () => {
       notificacao: {
         count: jest.fn().mockResolvedValue(2),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
     return {
@@ -20,11 +21,17 @@ describe('Avisos lidos no sino (UC-31)', () => {
     };
   };
 
-  it('deve contar só os avisos recebidos e ainda não abertos', async () => {
+  it('deve contar só os avisos recebidos e ainda não abertos dos últimos 30 dias', async () => {
     const { prisma, servico } = montar();
-    await expect(servico.naoLidas(ana)).resolves.toEqual({ total: 2 });
+    const agora = new Date('2026-12-01T12:00:00Z');
+    await expect(servico.naoLidas(ana, agora)).resolves.toEqual({ total: 2 });
     expect(prisma.notificacao.count).toHaveBeenCalledWith({
-      where: { destinatarioId: 'ana', status: 'ENVIADA', lidaEm: null },
+      where: {
+        destinatarioId: 'ana',
+        status: 'ENVIADA',
+        lidaEm: null,
+        dataProgramada: { gte: new Date('2026-11-01T12:00:00Z') },
+      },
     });
   });
 
@@ -49,6 +56,35 @@ describe('Avisos lidos no sino (UC-31)', () => {
     expect(prisma.notificacao.updateMany).toHaveBeenCalledWith({
       where: { destinatarioId: 'ana', status: 'ENVIADA', lidaEm: null },
       data: { lidaEm: expect.any(Date) as Date },
+    });
+  });
+
+  it('deve apagar só um aviso recebido da própria pessoa', async () => {
+    const { prisma, servico } = montar();
+    await expect(servico.apagar(ana, 'n1')).resolves.toEqual({ total: 2 });
+    expect(prisma.notificacao.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'n1', destinatarioId: 'ana', status: { not: 'AGENDADA' } },
+    });
+    prisma.notificacao.deleteMany.mockResolvedValue({ count: 0 });
+    const erro = await servico
+      .apagar(ana, 'de-outra-pessoa-ou-programado')
+      .catch((e: ErroNegocio) => e.codigo);
+    expect(erro).toBe('NAO_ENCONTRADO');
+  });
+
+  it('deve apagar de uma vez os avisos já lidos', async () => {
+    const { prisma, servico } = montar();
+    prisma.notificacao.deleteMany.mockResolvedValue({ count: 7 });
+    await expect(servico.apagarLidas(ana)).resolves.toEqual({
+      total: 2,
+      apagadas: 7,
+    });
+    expect(prisma.notificacao.deleteMany).toHaveBeenCalledWith({
+      where: {
+        destinatarioId: 'ana',
+        status: 'ENVIADA',
+        lidaEm: { not: null },
+      },
     });
   });
 });
