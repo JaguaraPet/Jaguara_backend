@@ -137,6 +137,7 @@
   "overrides": {
     "effect": "3.22.4",
     "engine.io": "6.6.12",
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.0"
   }
 }
