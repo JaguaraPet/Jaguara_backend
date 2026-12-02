@@ -19,7 +19,6 @@ export const FOTOS_DEMONSTRACAO = [
   'simba-no-pc.jpg',
   'pipoca.jpg',
   'pipoca-escondida.jpg',
-  'pipoca-irmaos.jpg',
   'dona-lenta.jpg',
 ] as const;
 
