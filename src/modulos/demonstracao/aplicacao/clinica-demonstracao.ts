@@ -785,12 +785,6 @@ export async function criarClinicaDemonstracao(
         },
         {
           pet: 'Jorginho',
-          foto: 'pipoca-irmaos.jpg',
-          legenda: 'Com os irmãos, no dia da adoção',
-          diasAtras: 430,
-        },
-        {
-          pet: 'Jorginho',
           foto: 'pipoca-escondida.jpg',
           legenda: 'O esconderijo favorito',
           diasAtras: 20,

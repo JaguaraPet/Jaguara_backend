@@ -48,7 +48,7 @@ describe('Demonstração com as fotos dos pets (integração)', () => {
     expect(porNome['Jabuti'].raca?.nome).toBe('Jabuti-piranga');
 
     const album = await prisma.fotoPet.findMany({ include: { pet: true } });
-    expect(album).toHaveLength(5);
+    expect(album).toHaveLength(4);
     expect(album.map((f) => f.pet.nome)).toEqual(
       expect.arrayContaining(['Messi', 'Afrodite', 'Jorginho', 'Mimi']),
     );
@@ -67,6 +67,6 @@ describe('Demonstração com as fotos dos pets (integração)', () => {
     );
     const semFoto = await prisma.pet.count({ where: { fotoUrl: null } });
     expect(semFoto).toBeGreaterThan(0);
-    expect(await prisma.fotoPet.count()).toBe(5);
+    expect(await prisma.fotoPet.count()).toBe(4);
   });
 });
