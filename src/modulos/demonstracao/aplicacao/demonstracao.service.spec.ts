@@ -17,7 +17,7 @@ function montar(habilitada = true) {
     Promise.resolve({
       empresaId: `e${++n}`,
       tutorId: 't1',
-      petsDaTutora: { Bento: 'p1' },
+      petsDaTutora: { Messi: 'p1' },
     }),
   );
   const tx = { demonstracao: { create: jest.fn() } };
@@ -74,7 +74,7 @@ describe('DemonstracaoService (empresa de demonstração)', () => {
     ]);
     for (const [, op] of criarEmpresa.mock.calls.slice(1)) {
       expect(op).toMatchObject({
-        tutora: { tutorId: 't1', pets: { Bento: 'p1' } },
+        tutora: { tutorId: 't1', pets: { Messi: 'p1' } },
         comHotelDaTutora: true,
       });
     }
