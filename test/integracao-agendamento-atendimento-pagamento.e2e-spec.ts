@@ -128,12 +128,12 @@ describe('Integração · agendamento, atendimento e pagamento (API)', () => {
     petAna = await criarPet(
       prisma,
       await criarTutor(prisma, 'ana@exemplo.com', 'Ana'),
-      'Thor',
+      'Julieta',
     );
     petBia = await criarPet(
       prisma,
       await criarTutor(prisma, 'bia@exemplo.com', 'Bia'),
-      'Pipoca',
+      'Jorginho',
     );
     tokenAna = await entrar(app, 'ana@exemplo.com');
     tokenBia = await entrar(app, 'bia@exemplo.com');
@@ -204,7 +204,7 @@ describe('Integração · agendamento, atendimento e pagamento (API)', () => {
     ).expect(200);
     expect(
       (pendentes.body as { pet: string }[]).map((s) => s.pet).sort(),
-    ).toEqual(['Pipoca', 'Thor']);
+    ).toEqual(['Jorginho', 'Julieta']);
   });
 
   it('DS-03 e RN27: o aceite cria o agendamento pelo preço vigente, que não muda depois', async () => {

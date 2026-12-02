@@ -245,37 +245,37 @@ const clinica: PerfilDemonstracao = {
     },
   ],
   rotacao: [
-    { pet: 'Thor', servico: 'consulta' },
-    { pet: 'Mel', servico: 'v10' },
-    { pet: 'Bento', servico: 'consulta' },
-    { pet: 'Nina', servico: 'hemograma' },
-    { pet: 'Luna', servico: 'v5' },
-    { pet: 'Simba', servico: 'consulta' },
-    { pet: 'Fred', servico: 'retorno' },
-    { pet: 'Pipoca', servico: 'v10' },
-    { pet: 'Nina', servico: 'ultrassom' },
-    { pet: 'Thor', servico: 'raiva' },
+    { pet: 'Julieta', servico: 'consulta' },
+    { pet: 'Lili', servico: 'v10' },
+    { pet: 'Messi', servico: 'consulta' },
+    { pet: 'Pandora', servico: 'hemograma' },
+    { pet: 'Afrodite', servico: 'v5' },
+    { pet: 'Mimi', servico: 'consulta' },
+    { pet: 'Lilica', servico: 'retorno' },
+    { pet: 'Jorginho', servico: 'v10' },
+    { pet: 'Pandora', servico: 'ultrassom' },
+    { pet: 'Julieta', servico: 'raiva' },
   ],
   estadias: [],
   pedidosPendentes: [
     {
-      pet: 'Luna',
+      pet: 'Afrodite',
       servico: 'v5',
       dias: 1,
       hora: '10:00',
       obs: 'A vacina dela está atrasada.',
     },
     {
-      pet: 'Fred',
+      pet: 'Lilica',
       servico: 'consulta',
       dias: 2,
       hora: '15:00',
       obs: 'Está coçando muito as orelhas.',
     },
-    { pet: 'Pipoca', servico: 'raiva', dias: 3, hora: '09:00', obs: null },
+    { pet: 'Jorginho', servico: 'raiva', dias: 3, hora: '09:00', obs: null },
   ],
   conversa: [
-    'Oi! A Luna pode tomar a vacina mesmo tendo espirrado um pouco ontem?',
+    'Oi! A Afrodite pode tomar a vacina mesmo tendo espirrado um pouco ontem?',
     'Oi, Marina! Se ela estiver comendo bem e sem febre, pode sim. A Dra. Júlia avalia antes de aplicar.',
     'Perfeito, pedi o horário de amanhã pelo app.',
   ],
@@ -413,27 +413,27 @@ const petShop: PerfilDemonstracao = {
     },
   ],
   rotacao: [
-    { pet: 'Thor', servico: 'banhoTosa' },
-    { pet: 'Mel', servico: 'banho' },
-    { pet: 'Bento', servico: 'banhoTosa' },
-    { pet: 'Nina', servico: 'higienica' },
-    { pet: 'Fred', servico: 'banho' },
-    { pet: 'Pipoca', servico: 'hidratacao' },
-    { pet: 'Thor', servico: 'unhas' },
-    { pet: 'Mel', servico: 'banhoTosa' },
+    { pet: 'Julieta', servico: 'banhoTosa' },
+    { pet: 'Lili', servico: 'banho' },
+    { pet: 'Messi', servico: 'banhoTosa' },
+    { pet: 'Pandora', servico: 'higienica' },
+    { pet: 'Lilica', servico: 'banho' },
+    { pet: 'Jorginho', servico: 'hidratacao' },
+    { pet: 'Julieta', servico: 'unhas' },
+    { pet: 'Lili', servico: 'banhoTosa' },
   ],
   estadias: [],
   pedidosPendentes: [
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'banhoTosa',
       dias: 1,
       hora: '10:00',
       obs: 'Ele está com o pelo muito embaraçado.',
     },
-    { pet: 'Fred', servico: 'banho', dias: 2, hora: '15:00', obs: null },
+    { pet: 'Lilica', servico: 'banho', dias: 2, hora: '15:00', obs: null },
     {
-      pet: 'Pipoca',
+      pet: 'Jorginho',
       servico: 'unhas',
       dias: 3,
       hora: '09:00',
@@ -441,7 +441,7 @@ const petShop: PerfilDemonstracao = {
     },
   ],
   conversa: [
-    'Oi! Vocês têm a ração do Bento (filhote, raças pequenas) de 3 kg?',
+    'Oi! Vocês têm a ração do Messi (filhote, raças pequenas) de 3 kg?',
     'Oi, Marina! Temos sim. Já está no app em Produtos; se reservar, separamos e você retira quando vier no banho dele.',
     'Ótimo, reservei para retirar amanhã.',
   ],
@@ -548,7 +548,7 @@ const petShop: PerfilDemonstracao = {
   opinioes: [
     {
       nota: 5,
-      comentario: 'O Thor voltou cheiroso e com a tosa perfeita.',
+      comentario: 'A Julieta voltou cheirosa e com a tosa perfeita.',
       resposta: 'Que bom! Ele é um amor.',
     },
     { nota: 5, comentario: 'Reservei a ração pelo app e já estava separada.' },
@@ -640,14 +640,14 @@ const hotel: PerfilDemonstracao = {
     },
   ],
   rotacao: [
-    { pet: 'Thor', servico: 'banho' },
-    { pet: 'Fred', servico: 'adaptacao' },
-    { pet: 'Mel', servico: 'banho' },
+    { pet: 'Julieta', servico: 'banho' },
+    { pet: 'Lilica', servico: 'adaptacao' },
+    { pet: 'Lili', servico: 'banho' },
   ],
   estadias: [
-    // O Thor tem o pacote de 10 diárias: esta estadia sai por ele.
+    // A Julieta tem o pacote de 10 diárias: esta estadia sai por ele.
     {
-      pet: 'Thor',
+      pet: 'Julieta',
       servico: 'hospedagem',
       inicio: -9,
       diarias: 4,
@@ -655,39 +655,50 @@ const hotel: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Simba',
+      pet: 'Mimi',
       servico: 'hospedagemGato',
       inicio: -6,
       diarias: 3,
       hora: '10:00',
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'hospedagem',
       inicio: -2,
       diarias: 5,
       hora: '09:00',
     },
     {
-      pet: 'Nina',
+      pet: 'Pandora',
       servico: 'hospedagem',
       inicio: -1,
       diarias: 3,
       hora: '18:00',
     },
     {
-      pet: 'Luna',
+      pet: 'Afrodite',
       servico: 'hospedagemGato',
       inicio: 3,
       diarias: 4,
       hora: '10:00',
     },
-    { pet: 'Mel', servico: 'hospedagem', inicio: 5, diarias: 2, hora: '09:00' },
+    {
+      pet: 'Lili',
+      servico: 'hospedagem',
+      inicio: 5,
+      diarias: 2,
+      hora: '09:00',
+    },
   ],
-  pacote: { pet: 'Thor', servico: 'hospedagem', diarias: 10, valor: '990.00' },
+  pacote: {
+    pet: 'Julieta',
+    servico: 'hospedagem',
+    diarias: 10,
+    valor: '990.00',
+  },
   pedidosPendentes: [
     {
-      pet: 'Pipoca',
+      pet: 'Jorginho',
       servico: 'hospedagem',
       dias: 4,
       hora: '09:00',
@@ -695,7 +706,7 @@ const hotel: PerfilDemonstracao = {
       diarias: 3,
     },
     {
-      pet: 'Fred',
+      pet: 'Lilica',
       servico: 'hospedagem',
       dias: 6,
       hora: '10:00',
@@ -704,7 +715,7 @@ const hotel: PerfilDemonstracao = {
     },
   ],
   conversa: [
-    'Oi! O Bento está se adaptando bem? É a primeira vez que ele dorme fora.',
+    'Oi! O Messi está se adaptando bem? É a primeira vez que ele dorme fora.',
     'Oi, Marina! Ele brincou a manhã toda e almoçou tudo. Coloquei fotos no diário da estadia.',
     'Que alívio! Vi as fotos, obrigada.',
   ],
@@ -728,7 +739,7 @@ const hotel: PerfilDemonstracao = {
     {
       nota: 5,
       comentario: 'Amei o diário com fotos todos os dias.',
-      resposta: 'Obrigada! O Thor é muito querido.',
+      resposta: 'Obrigada! A Julieta é muito querida.',
     },
     { nota: 5, comentario: 'Voltou feliz e cansado de tanto brincar.' },
     { nota: 4, comentario: 'Ótimo, só achei a saída um pouco demorada.' },
@@ -785,13 +796,13 @@ const creche: PerfilDemonstracao = {
       nome: 'Turma dos pequenos',
       tipo: 'TURMA',
       capacidade: 8,
-      pets: ['Bento', 'Pipoca', 'Fred', 'Mel'],
+      pets: ['Messi', 'Jorginho', 'Lilica', 'Lili'],
     },
     {
       nome: 'Turma dos grandes',
       tipo: 'TURMA',
       capacidade: 10,
-      pets: ['Thor'],
+      pets: ['Julieta'],
     },
   ],
   equipe: [
@@ -818,14 +829,14 @@ const creche: PerfilDemonstracao = {
     },
   ],
   rotacao: [
-    { pet: 'Fred', servico: 'banho' },
-    { pet: 'Pipoca', servico: 'avaliacao' },
-    { pet: 'Mel', servico: 'banho' },
+    { pet: 'Lilica', servico: 'banho' },
+    { pet: 'Jorginho', servico: 'avaliacao' },
+    { pet: 'Lili', servico: 'banho' },
   ],
   estadias: [
-    // O Bento vai pelo pacote quase todo dia útil; o Thor e a Nina, avulso.
+    // O Messi vai pelo pacote quase todo dia útil; a Julieta e a Pandora, avulso.
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'diaria',
       inicio: -6,
       diarias: 1,
@@ -833,7 +844,7 @@ const creche: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'diaria',
       inicio: -5,
       diarias: 1,
@@ -841,7 +852,7 @@ const creche: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'diaria',
       inicio: -3,
       diarias: 1,
@@ -849,7 +860,7 @@ const creche: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'diaria',
       inicio: 0,
       diarias: 1,
@@ -857,36 +868,42 @@ const creche: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'diaria',
       inicio: 2,
       diarias: 1,
       hora: '08:00',
       pacote: true,
     },
-    { pet: 'Thor', servico: 'diaria', inicio: -4, diarias: 1, hora: '08:30' },
-    { pet: 'Thor', servico: 'diaria', inicio: 0, diarias: 1, hora: '08:30' },
     {
-      pet: 'Nina',
+      pet: 'Julieta',
+      servico: 'diaria',
+      inicio: -4,
+      diarias: 1,
+      hora: '08:30',
+    },
+    { pet: 'Julieta', servico: 'diaria', inicio: 0, diarias: 1, hora: '08:30' },
+    {
+      pet: 'Pandora',
       servico: 'meiaDiaria',
       inicio: -1,
       diarias: 1,
       hora: '13:00',
     },
     {
-      pet: 'Nina',
+      pet: 'Pandora',
       servico: 'meiaDiaria',
       inicio: 0,
       diarias: 1,
       hora: '13:00',
     },
-    { pet: 'Mel', servico: 'diaria', inicio: 1, diarias: 1, hora: '09:00' },
-    { pet: 'Fred', servico: 'diaria', inicio: 3, diarias: 1, hora: '08:00' },
+    { pet: 'Lili', servico: 'diaria', inicio: 1, diarias: 1, hora: '09:00' },
+    { pet: 'Lilica', servico: 'diaria', inicio: 3, diarias: 1, hora: '08:00' },
   ],
-  pacote: { pet: 'Bento', servico: 'diaria', diarias: 10, valor: '650.00' },
+  pacote: { pet: 'Messi', servico: 'diaria', diarias: 10, valor: '650.00' },
   pedidosPendentes: [
     {
-      pet: 'Pipoca',
+      pet: 'Jorginho',
       servico: 'diaria',
       dias: 1,
       hora: '08:00',
@@ -895,7 +912,7 @@ const creche: PerfilDemonstracao = {
       adicionais: ['banho'],
     },
     {
-      pet: 'Fred',
+      pet: 'Lilica',
       servico: 'meiaDiaria',
       dias: 2,
       hora: '13:00',
@@ -904,12 +921,12 @@ const creche: PerfilDemonstracao = {
     },
   ],
   conversa: [
-    'Oi! O Bento pode ficar até as 19h hoje? Vou me atrasar.',
+    'Oi! O Messi pode ficar até as 19h hoje? Vou me atrasar.',
     'Oi, Marina! Pode sim, ele está ótimo. Acabou de tirar a soneca, está no diário.',
     'Obrigada! Chego umas 18h45.',
   ],
   conversaSemEstadia: [
-    'Oi! Quando o Bento voltar do hotel, queria experimentar uma diária com a turma. Tem vaga na quinta?',
+    'Oi! Quando o Messi voltar do hotel, queria experimentar uma diária com a turma. Tem vaga na quinta?',
     'Oi, Marina! Tem sim. A primeira diária já inclui a adaptação; é só pedir o horário pelo app.',
     'Combinado, vou pedir pelo app.',
   ],
@@ -931,7 +948,7 @@ const creche: PerfilDemonstracao = {
   opinioes: [
     {
       nota: 5,
-      comentario: 'O Bento chega em casa exausto e feliz.',
+      comentario: 'O Messi chega em casa exausto e feliz.',
       resposta: 'Ele é o mais animado da turma!',
     },
     { nota: 5, comentario: 'O pacote de diárias vale muito a pena.' },
@@ -1023,30 +1040,30 @@ const casaDeCuidado: PerfilDemonstracao = {
     },
   ],
   rotacao: [
-    { pet: 'Dona Lenta', servico: 'visita' },
-    { pet: 'Thor', servico: 'passeio' },
-    { pet: 'Simba', servico: 'remedio' },
-    { pet: 'Fred', servico: 'visita' },
-    { pet: 'Mel', servico: 'passeio' },
-    { pet: 'Bento', servico: 'remedio' },
+    { pet: 'Jabuti', servico: 'visita' },
+    { pet: 'Julieta', servico: 'passeio' },
+    { pet: 'Mimi', servico: 'remedio' },
+    { pet: 'Lilica', servico: 'visita' },
+    { pet: 'Lili', servico: 'passeio' },
+    { pet: 'Messi', servico: 'remedio' },
   ],
   estadias: [
     {
-      pet: 'Thor',
+      pet: 'Julieta',
       servico: 'cuidadoDiurno',
       inicio: -5,
       diarias: 1,
       hora: '08:30',
     },
     {
-      pet: 'Thor',
+      pet: 'Julieta',
       servico: 'cuidadoDiurno',
       inicio: -2,
       diarias: 1,
       hora: '08:30',
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'cuidadoDiurno',
       inicio: 0,
       diarias: 1,
@@ -1054,7 +1071,7 @@ const casaDeCuidado: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Bento',
+      pet: 'Messi',
       servico: 'cuidadoDiurno',
       inicio: 1,
       diarias: 1,
@@ -1062,7 +1079,7 @@ const casaDeCuidado: PerfilDemonstracao = {
       pacote: true,
     },
     {
-      pet: 'Nina',
+      pet: 'Pandora',
       servico: 'cuidadoDiurno',
       inicio: 2,
       diarias: 2,
@@ -1070,21 +1087,21 @@ const casaDeCuidado: PerfilDemonstracao = {
     },
   ],
   pacote: {
-    pet: 'Bento',
+    pet: 'Messi',
     servico: 'cuidadoDiurno',
     diarias: 8,
     valor: '680.00',
   },
   pedidosPendentes: [
     {
-      pet: 'Luna',
+      pet: 'Afrodite',
       servico: 'visita',
       dias: 1,
       hora: '10:00',
       obs: 'Vou viajar e preciso de alguém para dar a comida dela.',
     },
     {
-      pet: 'Fred',
+      pet: 'Lilica',
       servico: 'remedio',
       dias: 2,
       hora: '15:00',
@@ -1092,12 +1109,12 @@ const casaDeCuidado: PerfilDemonstracao = {
     },
   ],
   conversa: [
-    'Oi! O Bento precisa tomar o Apoquel às 20h. Dá para dar antes dele ir embora?',
+    'Oi! O Messi precisa tomar o Apoquel às 20h. Dá para dar antes dele ir embora?',
     'Oi, Marina! Damos sim, às 18h com o lanche, e fica registrado no app para você ver.',
     'Perfeito, obrigada!',
   ],
   conversaSemEstadia: [
-    'Oi! Vou viajar no fim do mês. Vocês fazem visita para dar comida para a Luna?',
+    'Oi! Vou viajar no fim do mês. Vocês fazem visita para dar comida para a Afrodite?',
     'Oi, Marina! Fazemos sim: a visita dura 30 minutos e as fotos ficam no app. É só pedir o horário.',
     'Ótimo, já pedi pelo app.',
   ],
@@ -1106,7 +1123,7 @@ const casaDeCuidado: PerfilDemonstracao = {
     {
       nota: 5,
       comentario: 'Cuidam da minha jabuti idosa com muito carinho.',
-      resposta: 'A Dona Lenta é a rainha da casa!',
+      resposta: 'A Jabuti é a rainha da casa!',
     },
     { nota: 5, comentario: 'Os remédios ficam registrados certinho no app.' },
     { nota: 4, comentario: null },
@@ -1124,18 +1141,18 @@ export const PERFIS_DEMONSTRACAO: Record<TipoDemonstracao, PerfilDemonstracao> =
   };
 
 /** Os pets da Marina, a tutora da demonstração (a do "Ver como tutor"). */
-export const PETS_DA_TUTORA = ['Bento', 'Luna', 'Kiwi', 'Bolota'];
+export const PETS_DA_TUTORA = ['Messi', 'Afrodite', 'Doce', 'Bolota'];
 
 /**
  * Na demonstração do tutor, ele é cliente de uma empresa de cada tipo, e os pets dele só se
- * hospedam no hotel. Nas outras empresas, as estadias e o pacote dos pets dele passam para o Fred
+ * hospedam no hotel. Nas outras empresas, as estadias e o pacote dos pets dele passam para a Lilica
  * (de outro tutor, sem estadia nesses tipos), e a conversa vira a que não fala de estadia.
  */
 export function semEstadiasDaTutora(
   perfil: PerfilDemonstracao,
 ): PerfilDemonstracao {
   const troca = <T extends { pet: string }>(item: T): T =>
-    PETS_DA_TUTORA.includes(item.pet) ? { ...item, pet: 'Fred' } : item;
+    PETS_DA_TUTORA.includes(item.pet) ? { ...item, pet: 'Lilica' } : item;
   return {
     ...perfil,
     estadias: perfil.estadias.map(troca),

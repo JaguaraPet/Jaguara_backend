@@ -392,7 +392,7 @@ export async function criarClinicaDemonstracao(
     ).id;
   const anos = (n: number, meses = 0) =>
     dataBrasilia(agora, -Math.round(n * 365 + meses * 30));
-  // O Bento faz aniversário no dia da demonstração: o cartão de parabéns aparece no app.
+  // O Messi faz aniversário no dia da demonstração: o cartão de parabéns aparece no app.
   const aniversario = (n: number) => {
     const hoje = dataBrasilia(agora, 0);
     return new Date(
@@ -411,33 +411,33 @@ export async function criarClinicaDemonstracao(
       principal: true,
       pets: [
         {
-          nome: 'Bento',
+          nome: 'Messi',
           especie: 'Cachorro',
           raca: 'Lulu da Pomerânia',
           sexo: Sexo.MACHO,
-          nasc: aniversario(4),
+          nasc: aniversario(11),
           peso: '4.2',
           cor: 'Preto',
           foto: 'bento.jpg' as const,
           castrado: true,
         },
         {
-          nome: 'Luna',
+          nome: 'Afrodite',
           especie: 'Gato',
-          raca: 'Sem raça definida',
+          raca: 'Persa',
           sexo: Sexo.FEMEA,
-          nasc: anos(2, 5),
-          peso: '3.8',
+          nasc: anos(5, 4),
+          peso: '4.0',
           cor: 'Cinza',
           foto: 'luna.jpg' as const,
-          castrado: false,
+          castrado: true,
         },
         {
-          nome: 'Kiwi',
+          nome: 'Doce',
           especie: 'Ave',
           raca: 'Calopsita',
-          sexo: Sexo.MACHO,
-          nasc: anos(1, 2),
+          sexo: Sexo.FEMEA,
+          nasc: anos(8, 3),
           peso: '0.09',
           cor: 'Cinza e amarelo',
           foto: 'kiwi.jpg' as const,
@@ -462,15 +462,15 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1002',
       pets: [
         {
-          nome: 'Thor',
+          nome: 'Julieta',
           especie: 'Cachorro',
-          raca: 'Labrador',
-          sexo: Sexo.MACHO,
-          nasc: anos(5, 8),
+          raca: 'Sem raça definida',
+          sexo: Sexo.FEMEA,
+          nasc: anos(2, 2),
           peso: '29.5',
           cor: 'Preto com peito branco',
           foto: 'thor.jpg' as const,
-          castrado: true,
+          castrado: false,
         },
       ],
     },
@@ -480,15 +480,15 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1003',
       pets: [
         {
-          nome: 'Mel',
+          nome: 'Lili',
           especie: 'Cachorro',
-          raca: 'Shih Tzu',
+          raca: 'Yorkshire',
           sexo: Sexo.FEMEA,
-          nasc: anos(7, 1),
+          nasc: anos(10, 2),
           peso: '6.3',
           cor: 'Branco e dourado',
           foto: 'mel.jpg' as const,
-          castrado: true,
+          castrado: false,
         },
       ],
     },
@@ -498,15 +498,15 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1004',
       pets: [
         {
-          nome: 'Nina',
+          nome: 'Pandora',
           especie: 'Cachorro',
           raca: 'Pit Bull',
           sexo: Sexo.FEMEA,
-          nasc: anos(10, 3),
+          nasc: anos(7, 5),
           peso: '24.0',
           cor: 'Caramelo e branca',
           foto: 'nina.jpg' as const,
-          castrado: true,
+          castrado: false,
         },
       ],
     },
@@ -516,12 +516,12 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1005',
       pets: [
         {
-          nome: 'Fred',
+          nome: 'Lilica',
           especie: 'Cachorro',
           raca: 'Dachshund',
-          sexo: Sexo.MACHO,
-          nasc: anos(3),
-          peso: '8.5',
+          sexo: Sexo.FEMEA,
+          nasc: anos(5, 2),
+          peso: '6.0',
           cor: 'Preto e castanho',
           foto: 'fred.jpg' as const,
           castrado: false,
@@ -534,11 +534,11 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1006',
       pets: [
         {
-          nome: 'Simba',
+          nome: 'Mimi',
           especie: 'Gato',
           raca: 'Sem raça definida',
-          sexo: Sexo.MACHO,
-          nasc: anos(6, 6),
+          sexo: Sexo.FEMEA,
+          nasc: anos(14, 3),
           peso: '4.6',
           cor: 'Tigrado',
           foto: 'simba.jpg' as const,
@@ -552,18 +552,18 @@ export async function criarClinicaDemonstracao(
       tel: '(11) 98888-1007',
       pets: [
         {
-          nome: 'Pipoca',
+          nome: 'Jorginho',
           especie: 'Cachorro',
           raca: 'Sem raça definida',
-          sexo: Sexo.FEMEA,
-          nasc: anos(1, 4),
-          peso: '9.1',
+          sexo: Sexo.MACHO,
+          nasc: anos(7, 1),
+          peso: '14.5',
           cor: 'Caramelo',
           foto: 'pipoca.jpg' as const,
-          castrado: false,
+          castrado: true,
         },
         {
-          nome: 'Dona Lenta',
+          nome: 'Jabuti',
           especie: 'Réptil',
           raca: 'Jabuti-piranga',
           sexo: Sexo.FEMEA,
@@ -714,7 +714,7 @@ export async function criarClinicaDemonstracao(
   }
   await db.alergiaRestricao.create({
     data: {
-      petId: pet.Thor,
+      petId: pet.Julieta,
       tipo: TipoAlergiaRestricao.RESTRICAO_MEDICAMENTOSA,
       descricao: 'Reação alérgica a dipirona',
       gravidade: Gravidade.GRAVE,
@@ -723,7 +723,7 @@ export async function criarClinicaDemonstracao(
   });
   await db.alergiaRestricao.create({
     data: {
-      petId: pet.Simba,
+      petId: pet.Mimi,
       tipo: TipoAlergiaRestricao.RESTRICAO_ALIMENTAR,
       descricao: 'Intolerância a frango',
       gravidade: Gravidade.MODERADA,
@@ -732,7 +732,7 @@ export async function criarClinicaDemonstracao(
 
   // Família, álbum, rotina e tratamento da tutora: só na primeira empresa (a tutora é a mesma).
   if (!op.tutora) {
-    // A família da Marina: o Pedro também cuida do Bento e da Luna (vê quem fez o quê)
+    // A família da Marina: o Pedro também cuida do Messi e da Afrodite (vê quem fez o quê)
     const pedro = await novoUsuario(
       emailDemonstracao('pedro', sufixo),
       perfilTutor,
@@ -749,7 +749,7 @@ export async function criarClinicaDemonstracao(
         enderecoUf: 'SP',
       },
     });
-    for (const nome of ['Bento', 'Luna']) {
+    for (const nome of ['Messi', 'Afrodite']) {
       await db.responsavelPet.create({
         data: {
           petId: pet[nome],
@@ -771,32 +771,32 @@ export async function criarClinicaDemonstracao(
         porPedro?: boolean;
       }[] = [
         {
-          pet: 'Bento',
+          pet: 'Messi',
           foto: 'bento-natal.jpg',
           legenda: 'Natal em família',
           diasAtras: 335,
         },
         {
-          pet: 'Luna',
+          pet: 'Afrodite',
           foto: 'luna-oculos.jpg',
           legenda: 'Pose de estrela',
           diasAtras: 40,
           porPedro: true,
         },
         {
-          pet: 'Pipoca',
+          pet: 'Jorginho',
           foto: 'pipoca-irmaos.jpg',
           legenda: 'Com os irmãos, no dia da adoção',
           diasAtras: 430,
         },
         {
-          pet: 'Pipoca',
+          pet: 'Jorginho',
           foto: 'pipoca-escondida.jpg',
           legenda: 'O esconderijo favorito',
           diasAtras: 20,
         },
         {
-          pet: 'Simba',
+          pet: 'Mimi',
           foto: 'simba-no-pc.jpg',
           legenda: 'Fiscal do home office',
           diasAtras: 12,
@@ -835,16 +835,16 @@ export async function criarClinicaDemonstracao(
           criadoPorId: tutorPrincipal,
         },
       });
-    const passeio = await rotina('Bento', 'Passeio', 'PASSEIO', [
+    const passeio = await rotina('Messi', 'Passeio', 'PASSEIO', [
       '07:00',
       '19:00',
     ]);
-    const comida = await rotina('Bento', 'Comida', 'ALIMENTACAO', [
+    const comida = await rotina('Messi', 'Comida', 'ALIMENTACAO', [
       '08:00',
       '18:00',
     ]);
-    await rotina('Luna', 'Trocar a areia', 'AREIA', ['09:00']);
-    await rotina('Bento', 'Antipulgas', 'ANTIPULGAS', ['09:00'], 'MENSAL');
+    await rotina('Afrodite', 'Trocar a areia', 'AREIA', ['09:00']);
+    await rotina('Messi', 'Antipulgas', 'ANTIPULGAS', ['09:00'], 'MENSAL');
     await db.registroRotina.create({
       data: {
         rotinaId: passeio.id,
@@ -868,7 +868,7 @@ export async function criarClinicaDemonstracao(
     if (perfil.clinica) {
       await db.registroPeso.create({
         data: {
-          petId: pet.Bento,
+          petId: pet.Messi,
           data: dataBrasilia(agora, -45),
           pesoKg: 4.04,
           empresaId,
@@ -877,7 +877,7 @@ export async function criarClinicaDemonstracao(
     }
     await db.planoAlimentar.create({
       data: {
-        petId: pet.Bento,
+        petId: pet.Messi,
         alimento: 'Ração premium para raças pequenas',
         metaDiariaGramas: 90,
         limiteDiarioGramas: 110,
@@ -889,13 +889,13 @@ export async function criarClinicaDemonstracao(
     await db.registroAlimentacao.createMany({
       data: Array.from({ length: 10 }, (_, d) => d + 1).flatMap((d) => [
         {
-          petId: pet.Bento,
+          petId: pet.Messi,
           dataHora: emBrasilia(agora, -d, '08:05'),
           alimento: 'Ração premium para raças pequenas',
           quantidadeGramas: 45,
         },
         {
-          petId: pet.Bento,
+          petId: pet.Messi,
           dataHora: emBrasilia(agora, -d, '18:10'),
           alimento:
             d % 4 === 0
@@ -907,7 +907,7 @@ export async function criarClinicaDemonstracao(
     });
     await db.passeio.createMany({
       data: [1, 2, 3, 4, 6, 9, 12].map((d, i) => ({
-        petId: pet.Bento,
+        petId: pet.Messi,
         tutorId: i % 3 === 1 ? pedro.id : tutorPrincipal,
         inicio: emBrasilia(agora, -d, '19:00'),
         fim: emBrasilia(agora, -d, i % 2 ? '19:32' : '19:24'),
@@ -918,7 +918,7 @@ export async function criarClinicaDemonstracao(
     await db.registroSintoma.createMany({
       data: [
         {
-          petId: pet.Bento,
+          petId: pet.Messi,
           dataHora: emBrasilia(agora, -5, '21:30'),
           tipo: 'COCEIRA',
           intensidade: 'LEVE',
@@ -926,7 +926,7 @@ export async function criarClinicaDemonstracao(
           tutorId: tutorPrincipal,
         },
         {
-          petId: pet.Bento,
+          petId: pet.Messi,
           dataHora: emBrasilia(agora, -12, '07:15'),
           tipo: 'VOMITO',
           intensidade: 'MODERADA',
@@ -938,13 +938,13 @@ export async function criarClinicaDemonstracao(
     await db.registroCio.createMany({
       data: [
         {
-          petId: pet.Luna,
+          petId: pet.Afrodite,
           inicio: dataBrasilia(agora, -190),
           fim: dataBrasilia(agora, -183),
           tutorId: tutorPrincipal,
         },
         {
-          petId: pet.Luna,
+          petId: pet.Afrodite,
           inicio: dataBrasilia(agora, -24),
           fim: dataBrasilia(agora, -17),
           tutorId: tutorPrincipal,
@@ -953,12 +953,12 @@ export async function criarClinicaDemonstracao(
     });
     const receita = await db.registroClinico.create({
       data: {
-        petId: pet.Bento,
+        petId: pet.Messi,
         registradoPorId: perfil.clinica ? funcionario.julia : tutorPrincipal,
         dataRegistro: emBrasilia(agora, -3, '10:40'),
         observacoes: perfil.clinica
           ? `Receitado por Dra. Júlia Andrade · ${nomeFantasia}.`
-          : 'Receitado pela veterinária do Bento.',
+          : 'Receitado pela veterinária do Messi.',
         valido: true,
         tratamentoMedicamentoso: {
           create: {
@@ -1003,19 +1003,19 @@ export async function criarClinicaDemonstracao(
     await db.notificacao.createMany({
       data: [
         avisoDemo(
-          'Hora do remédio de Bento',
+          'Hora do remédio de Messi',
           'Apoquel 16 mg: 1 comprimido (Oral).',
           new Date(agora.getTime() - 3 * 3_600_000),
           true,
         ),
         avisoDemo(
-          'Vacina do Bento vence em breve',
+          'Vacina do Messi vence em breve',
           'A V10 e a antirrábica vencem nas próximas semanas. Agende pelo app.',
           new Date(agora.getTime() - 26 * 3_600_000),
           true,
         ),
         avisoDemo(
-          'Hora do remédio de Bento',
+          'Hora do remédio de Messi',
           'Apoquel 16 mg: 1 comprimido (Oral).',
           emBrasilia(agora, 1, '08:00'),
           false,
@@ -1059,18 +1059,18 @@ export async function criarClinicaDemonstracao(
     });
   };
   if (!perfil.clinica)
-    await vacina('Mel', 'Vacina V10', 120, 245, funcionario.julia);
+    await vacina('Lili', 'Vacina V10', 120, 245, funcionario.julia);
   // A carteira dos pets da tutora é uma só: nas outras empresas dela, as vacinas não se repetem.
   if (!op.tutora) {
-    await vacina('Bento', 'Vacina V10', 340, 25, funcionario.julia);
-    await vacina('Bento', 'Vacina antirrábica', 340, 25, funcionario.julia);
-    await vacina('Luna', 'Vacina V5 felina', 380, -15, funcionario.paulo);
+    await vacina('Messi', 'Vacina V10', 340, 25, funcionario.julia);
+    await vacina('Messi', 'Vacina antirrábica', 340, 25, funcionario.julia);
+    await vacina('Afrodite', 'Vacina V5 felina', 380, -15, funcionario.paulo);
   }
-  await vacina('Thor', 'Vacina V10', 200, 165, funcionario.paulo);
-  await vacina('Thor', 'Vacina antirrábica', 372, -7, funcionario.paulo);
-  await vacina('Nina', 'Vacina V10', 355, 10, funcionario.julia);
-  await vacina('Simba', 'Vacina V5 felina', 90, 275, funcionario.paulo);
-  await vacina('Pipoca', 'Vacina V10', 21, 0, funcionario.paulo);
+  await vacina('Julieta', 'Vacina V10', 200, 165, funcionario.paulo);
+  await vacina('Julieta', 'Vacina antirrábica', 372, -7, funcionario.paulo);
+  await vacina('Pandora', 'Vacina V10', 355, 10, funcionario.julia);
+  await vacina('Mimi', 'Vacina V5 felina', 90, 275, funcionario.paulo);
+  await vacina('Jorginho', 'Vacina V10', 21, 0, funcionario.paulo);
 
   // Agenda: uma semana para trás e uma para frente
   type Slot = { pet: string; servico: ChaveServico };
@@ -1083,10 +1083,10 @@ export async function criarClinicaDemonstracao(
     .filter(([, s]) => s.vacina)
     .map(([chave]) => chave);
   const doseEmAberto = new Set([
-    'Luna:v5',
-    'Thor:raiva',
-    'Pipoca:v10',
-    'Nina:v10',
+    'Afrodite:v5',
+    'Julieta:raiva',
+    'Jorginho:v10',
+    'Pandora:v10',
   ]);
   const vacinaNaAgenda = new Set<string>();
   let trocas = 0;
@@ -1158,10 +1158,10 @@ export async function criarClinicaDemonstracao(
     [...periodosEstadia, ...noHotelDaTutora, ...jaMarcadosDaTutora].some(
       (e) => e.pet === petNome && e.inicio < fim && e.fim > inicio,
     );
-  const PETS_RESERVA = ['Fred', 'Pipoca', 'Dona Lenta', 'Simba', 'Luna'];
+  const PETS_RESERVA = ['Lilica', 'Jorginho', 'Jabuti', 'Mimi', 'Afrodite'];
   let pagamentos = 0;
   let indice = 0;
-  // Um compromisso do Bento (da Marina, a tutora do "Ver como tutor") remarcado pela clínica e
+  // Um compromisso do Messi (da Marina, a tutora do "Ver como tutor") remarcado pela clínica e
   // esperando o aceite no app: mostra o fluxo de remarcação dos dois lados.
   // Na demonstração do tutor, só a primeira empresa remarca (um pedido de aceite basta).
   let remarcouDemo = Boolean(op.tutora);
@@ -1212,7 +1212,7 @@ export async function criarClinicaDemonstracao(
       const remarcado =
         !remarcouDemo &&
         d >= 2 &&
-        slot.pet === 'Bento' &&
+        slot.pet === 'Messi' &&
         status === StatusAgendamento.AGENDADO;
       if (remarcado) remarcouDemo = true;
       const agendamento = await db.agendamento.create({
@@ -1363,7 +1363,7 @@ export async function criarClinicaDemonstracao(
         status: StatusAgendamento.REALIZADO,
         criadoEm: emBrasilia(agora, -65, '12:00'),
         servicoId: idServico.banho.id,
-        petId: pet['Bento'],
+        petId: pet['Messi'],
       },
     });
 
@@ -1406,7 +1406,7 @@ export async function criarClinicaDemonstracao(
       status: StatusConversa.ABERTA,
       tutorId: tutorPrincipal,
       empresaId,
-      petId: perfil.tipo === 'CLINICA_VETERINARIA' ? pet.Luna : pet.Bento,
+      petId: perfil.tipo === 'CLINICA_VETERINARIA' ? pet.Afrodite : pet.Messi,
     },
   });
   const mensagens: [string | null, string, number][] = [
@@ -1467,15 +1467,15 @@ export async function criarClinicaDemonstracao(
 
   /**
    * Plano mensal da empresa (UC-64): o primeiro serviço com hora marcada, 4 vezes por mês com
-   * desconto, assinado para o Thor com a mensalidade do mês recebida no local.
+   * desconto, assinado para a Julieta com a mensalidade do mês recebida no local.
    */
   async function criarPlanoMensal() {
     const chave = Object.keys(idServico).find(
       (k) => !servicos[k]?.porDiaria && Number(idServico[k].preco) > 0,
     );
     const base = chave ? idServico[chave] : undefined;
-    const thor = pet.Thor;
-    const dono = donoDoPet.Thor ?? tutorPrincipal;
+    const thor = pet.Julieta;
+    const dono = donoDoPet.Julieta ?? tutorPrincipal;
     if (!base || !thor) return;
     const valor = Math.round(Number(base.preco) * 4 * 0.85);
     const plano = await db.planoCliente.create({
@@ -1805,10 +1805,10 @@ export async function criarClinicaDemonstracao(
         },
       });
     };
-    // Reserva da Marina para retirar no banho do Bento, ainda a pagar.
+    // Reserva da Marina para retirar no banho do Messi, ainda a pagar.
     await pedido(
       'R1',
-      'Bento',
+      'Messi',
       [
         [0, 1],
         [4, 2],
@@ -1819,7 +1819,7 @@ export async function criarClinicaDemonstracao(
     // Separado para entrega, já pago pelo app.
     const separado = await pedido(
       'S2',
-      'Thor',
+      'Julieta',
       [
         [1, 1],
         [10, 1],
@@ -1844,7 +1844,7 @@ export async function criarClinicaDemonstracao(
     // Entregue e pago no balcão, com a justificativa da recepção.
     const entregue = await pedido(
       'E3',
-      'Mel',
+      'Lili',
       [
         [2, 1],
         [12, 1],

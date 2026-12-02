@@ -42,15 +42,15 @@ describe('Demonstração com as fotos dos pets (integração)', () => {
       pets.every((p) => p.fotoUrl?.startsWith('demonstracao/fotos/')),
     ).toBe(true);
     const porNome = Object.fromEntries(pets.map((p) => [p.nome, p]));
-    expect(porNome['Bento'].raca?.nome).toBe('Lulu da Pomerânia');
-    expect(porNome['Kiwi'].raca?.especie.nome).toBe('Ave');
+    expect(porNome['Messi'].raca?.nome).toBe('Lulu da Pomerânia');
+    expect(porNome['Doce'].raca?.especie.nome).toBe('Ave');
     expect(porNome['Bolota'].raca?.nome).toBe('Axolote selvagem');
-    expect(porNome['Dona Lenta'].raca?.nome).toBe('Jabuti-piranga');
+    expect(porNome['Jabuti'].raca?.nome).toBe('Jabuti-piranga');
 
     const album = await prisma.fotoPet.findMany({ include: { pet: true } });
     expect(album).toHaveLength(5);
     expect(album.map((f) => f.pet.nome)).toEqual(
-      expect.arrayContaining(['Bento', 'Luna', 'Pipoca', 'Simba']),
+      expect.arrayContaining(['Messi', 'Afrodite', 'Jorginho', 'Mimi']),
     );
   });
 

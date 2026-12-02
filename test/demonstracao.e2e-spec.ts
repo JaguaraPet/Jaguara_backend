@@ -267,12 +267,12 @@ describe('Demonstração pública (integração)', () => {
       include: { pet: { select: { nome: true } } },
     });
     expect(pets.map((p) => p.pet.nome).sort()).toEqual([
-      'Bento',
+      'Afrodite',
       'Bolota',
-      'Kiwi',
-      'Luna',
+      'Doce',
+      'Messi',
     ]);
-    const bento = pets.find((p) => p.pet.nome === 'Bento')!.petId;
+    const bento = pets.find((p) => p.pet.nome === 'Messi')!.petId;
     expect(
       await prisma.vacinacao.count({
         where: { registroClinico: { petId: bento } },
@@ -281,7 +281,7 @@ describe('Demonstração pública (integração)', () => {
     expect(await prisma.assinatura.count({ where: { tutorId } })).toBe(1);
     expect(await prisma.clientePet.count({ where: { petId: bento } })).toBe(5);
 
-    // O Bento só se hospeda no hotel, e fora dele não tem horário enquanto está lá.
+    // O Messi só se hospeda no hotel, e fora dele não tem horário enquanto está lá.
     const doBento = await prisma.agendamento.findMany({
       where: { petId: bento, status: { not: 'CANCELADO' } },
       include: { servico: { select: { empresa: { select: { tipo: true } } } } },

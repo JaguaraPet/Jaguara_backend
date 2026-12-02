@@ -68,8 +68,8 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
     );
     const ana = await criarTutor(prisma, 'ana.creche@exemplo.com', 'Ana');
     tokenAna = await entrar(app, 'ana.creche@exemplo.com');
-    pipoca = await criarPet(prisma, ana, 'Pipoca');
-    thor = await criarPet(prisma, ana, 'Thor');
+    pipoca = await criarPet(prisma, ana, 'Jorginho');
+    thor = await criarPet(prisma, ana, 'Julieta');
     for (const pet of [pipoca, thor]) {
       await compartilhar(prisma, pet, empresaId, ['PERFIL_BASICO']);
     }
@@ -199,7 +199,7 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
       http().get(`/v1/recursos/${turma}/pets`),
     ).expect(200);
     expect(pets.body).toEqual([
-      expect.objectContaining({ petId: pipoca, nome: 'Pipoca' }),
+      expect.objectContaining({ petId: pipoca, nome: 'Jorginho' }),
     ]);
     const perfil = await como(
       tokenEmpresa,
@@ -235,7 +235,7 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
           diarias: 1,
         }),
     ).expect(422);
-    // Sem turma (o Thor), vale a janela do serviço: das 08:00 (11:00 UTC).
+    // Sem turma (a Julieta), vale a janela do serviço: das 08:00 (11:00 UTC).
     const doThor = await como(
       tokenAna,
       http().get(
@@ -268,7 +268,7 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
       dataHoraFim: `${quarta}T22:00:00.000Z`,
     });
 
-    // Durante a diária, a Pipoca pode ter banho na própria creche; outra estadia no dia, não.
+    // Durante a diária, o Jorginho pode ter banho na própria creche; outra estadia no dia, não.
     const banho = await criar(`/v1/empresas/${empresaId}/servicos`, {
       nome: 'Banho na creche',
       descricao: 'Banho durante a diária',
@@ -330,11 +330,11 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
       nome: 'Tapete de agility',
       tipo: 'EQUIPAMENTO',
     });
-    // O Thor está hospedado de quarta a sexta: aqui entram a Pipoca e a Mel.
+    // A Julieta está hospedada de quarta a sexta: aqui entram o Jorginho e a Lili.
     const tutora = await prisma.tutor.findFirstOrThrow({
       where: { nome: 'Ana' },
     });
-    const mel = await criarPet(prisma, tutora.id, 'Mel');
+    const mel = await criarPet(prisma, tutora.id, 'Lili');
     await compartilhar(prisma, mel, empresaId, ['PERFIL_BASICO']);
     const inicio = `${quinta}T13:00:00.000Z`;
     const criado = (
@@ -398,7 +398,7 @@ describe('Turmas, entrada e saída da diária e equipe do agendamento (API)', ()
     const banho = servicos.find((s) => s.nome === 'Banho na creche')!.id;
     const bia = await criarTutor(prisma, 'bia.creche@exemplo.com', 'Bia');
     const tokenBia = await entrar(app, 'bia.creche@exemplo.com');
-    const mel = await criarPet(prisma, bia, 'Mel');
+    const mel = await criarPet(prisma, bia, 'Lili');
     await compartilhar(prisma, mel, empresaId, ['PERFIL_BASICO']);
 
     // O tutor pede a diária e o banho; não escolhe a hora do banho. O valor já soma os dois.

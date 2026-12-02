@@ -50,15 +50,15 @@ describe('Demonstração · identificadores', () => {
 });
 
 describe('Demonstração do tutor · pets da tutora só no hotel', () => {
-  it('deve passar as estadias e o pacote dela para o Fred e trocar a conversa', () => {
+  it('deve passar as estadias e o pacote dela para a Lilica e trocar a conversa', () => {
     const creche = PERFIS_DEMONSTRACAO.CRECHE;
     const semEla = semEstadiasDaTutora(creche);
-    expect(creche.estadias.some((e) => e.pet === 'Bento')).toBe(true);
+    expect(creche.estadias.some((e) => e.pet === 'Messi')).toBe(true);
     expect(semEla.estadias.some((e) => PETS_DA_TUTORA.includes(e.pet))).toBe(
       false,
     );
     expect(semEla.estadias).toHaveLength(creche.estadias.length);
-    expect(semEla.pacote?.pet).toBe('Fred');
+    expect(semEla.pacote?.pet).toBe('Lilica');
     expect(semEla.conversa).toEqual(creche.conversaSemEstadia);
   });
 
@@ -68,8 +68,8 @@ describe('Demonstração do tutor · pets da tutora só no hotel', () => {
     expect(semEla.conversa).toEqual(petShop.conversa);
     expect(semEla.pacote).toEqual(petShop.pacote);
     const hotel = semEstadiasDaTutora(PERFIS_DEMONSTRACAO.HOTEL_PET);
-    expect(hotel.estadias.filter((e) => e.pet === 'Thor')).toEqual(
-      PERFIS_DEMONSTRACAO.HOTEL_PET.estadias.filter((e) => e.pet === 'Thor'),
+    expect(hotel.estadias.filter((e) => e.pet === 'Julieta')).toEqual(
+      PERFIS_DEMONSTRACAO.HOTEL_PET.estadias.filter((e) => e.pet === 'Julieta'),
     );
   });
 });
